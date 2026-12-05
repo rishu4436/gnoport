@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import { afterAll, describe, expect, it } from "vitest";
-import { PostgresStore } from "@velport/database";
+import { openStore, PostgresStore } from "@velport/database";
+import { createServer } from "../apps/api/src/server.js";
 
 const port = 54329;
 const ownerA = "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5";
@@ -97,6 +98,31 @@ describe("postgres persistence", () => {
       chainId: "onyx-1",
       visibility: "public",
     })).rejects.toThrow(/already registered/);
+    const env = process.env as Record<string, string | undefined>;
+    const previousNodeEnv = env.NODE_ENV;
+    const previousDatabaseUrl = env.DATABASE_URL;
+    env.NODE_ENV = "production";
+    env.DATABASE_URL = url;
+    delete env.VELPORT_STORE;
+    const production = await openStore();
+    if (!(production instanceof PostgresStore)) throw new Error("Production opened a memory store.");
+    const firstServer = await createServer({ store: production, origin: "http://localhost:3000" });
+    const during = await firstServer.inject({ method: "GET", url: "/v1/projects/alpha" });
+    expect(during.statusCode).toBe(200);
+    await firstServer.close();
+    await production.close();
+    const restarted = await openStore();
+    if (!(restarted instanceof PostgresStore)) throw new Error("The restarted production store was memory.");
+    const secondServer = await createServer({ store: restarted, origin: "http://localhost:3000" });
+    const after = await secondServer.inject({ method: "GET", url: "/v1/projects/alpha" });
+    expect(after.statusCode).toBe(200);
+    expect(after.json().project.slug).toBe("alpha");
+    await secondServer.close();
+    await restarted.close();
+    if (previousNodeEnv === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = previousNodeEnv;
+    if (previousDatabaseUrl === undefined) delete env.DATABASE_URL;
+    else env.DATABASE_URL = previousDatabaseUrl;
     await second.close();
   }, 120_000);
 });

@@ -61,6 +61,13 @@ describe("live chain reads", () => {
     expect(quote.reason).toMatch(/same token/);
   });
 
+  it("reads GNS Decimals() as 6 and the pool creation fee in base units", async () => {
+    const decimals = await gnoEval(onyx, "gno.land/r/gnoswap/gns.Decimals()");
+    const fee = await gnoEval(onyx, "gno.land/r/gnoswap/pool.GetPoolCreationFee()");
+    expect(decimals.data).toContain("(6 int)");
+    expect(fee.data).toContain("(100000000 int64)");
+  });
+
   it("records that wugnot and GNS do not export GetDecimals", async () => {
     const wugnot = await gnoEval(onyx, decimalsExpression("gno.land/r/gnoland/wugnot.wugnot"));
     const gns = await gnoEval(onyx, decimalsExpression("gno.land/r/gnoswap/gns.GNS"));

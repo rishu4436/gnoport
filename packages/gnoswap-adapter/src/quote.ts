@@ -213,7 +213,6 @@ export async function quoteExactInRoute(
   const platformFee = applyBps(interpreted.amountOut, EXECUTION_FEE_BPS);
   const minimum = minimumReceived(platformFee.net, request.slippageBps);
   const sameToken = request.tokenIn === request.tokenOut;
-  const executable = !sameToken && network.capabilities.gnoswapExecution && network.featureFlags.executionEnabled && BigInt(minimum) > 0n;
   return {
     ...base,
     expectedOutput: platformFee.net,
@@ -228,9 +227,9 @@ export async function quoteExactInRoute(
     })),
     estimatedFees: [{ label: "VELPORT execution fee", amount: platformFee.fee, token: request.tokenOut }],
     blockHeight: evaluated.height,
-    executable,
+    executable: false,
     reason: sameToken
       ? "Router DrySwapRoute answered. VELPORT will not prepare a purchase that starts and ends on the same token."
-      : "Executable amount comes from router DrySwapRoute.",
+      : "Router DrySwapRoute answered for more than one hop. Multi-hop purchase stays disabled until a distinct input-to-output route is verified.",
   };
 }

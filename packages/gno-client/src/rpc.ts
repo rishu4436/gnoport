@@ -73,11 +73,19 @@ export async function readTransaction(rpc: string, hash: string, fetchImpl: type
   const response = await fetchImpl(`${rpc.replace(/\/$/, "")}/tx?hash=0x${bare}`);
   if (response.status === 404) return "submitted";
   if (!response.ok) return "unknown";
-  const body = (await response.json()) as { result?: { tx_result?: { code?: number } }; error?: { message?: string } };
+  const body = (await response.json()) as {
+    result?: { tx_result?: { code?: number; ResponseBase?: { Error?: unknown; Log?: string } } };
+    error?: { message?: string };
+  };
   if (body.error) return "unknown";
-  const code = body.result?.tx_result?.code;
-  if (code === 0) return "confirmed";
-  if (typeof code === "number") return "failed";
+  const result = body.result?.tx_result;
+  if (!result) return "unknown";
+  if (result.code === 0) return "confirmed";
+  if (typeof result.code === "number") return "failed";
+  const log = result.ResponseBase?.Log ?? "";
+  if (result.ResponseBase?.Error) return "failed";
+  if (log.includes("success:false")) return "failed";
+  if (log.includes("success:true")) return "confirmed";
   return "unknown";
 }
 

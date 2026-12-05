@@ -2,7 +2,7 @@
 
 | Blocker | What is true | What resolves it |
 | --- | --- | --- |
-| Onyx faucet | Package paths are bound to `g1ujz6dlefcntgt9r8hp98676tgk6894n9z3sf5p`. That account has no testnet balance. The faucet at https://faucet.onyx.testnets.gno.land requires hCaptcha. | A person requests testnet funds for that address, then `addpkg` can be broadcast to `onyx-1`. |
+| Onyx balance | On 2026-12-05, after the faucet request, `auth/accounts/g1ujz6dlefcntgt9r8hp98676tgk6894n9z3sf5p` returned `null` and `bank/balances` was empty at chain height about 1638496. `gns.BalanceOf` for that address was `(0 int64)`. No package was broadcast. | Request funds again for that exact address at https://onyx.testnets.gno.land/faucet or https://faucet.onyx.testnets.gno.land, then ask for a new balance check before any `addpkg`. |
 | Adena extension | This environment has no Adena browser. CosmJS rejects forged proofs. A real `SignArbitrary` or `DoContract` result has not been accepted. | Open the VELPORT `/sign` page in a browser with Adena and approve or reject the review. Do not send a seed phrase. |
 | External purchase | The widget locks tokens on the server and opens a VELPORT window. No second wallet has received a token. | After the faucet and Adena steps, repeat the founder and customer flow on two origins. |
 | Local chain restart | Included transactions were queried successfully. Killing gnodev and starting it again returned `InvalidPkgPathError` for those packages. | Treat local execution as process-lifetime evidence. Public persistence is the Onyx deployment. |

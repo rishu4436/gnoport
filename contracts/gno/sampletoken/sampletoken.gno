@@ -1,5 +1,5 @@
 // Sample GRC20 used to prove mint, transfer, and supply rules under gno test.
-// The module path is the disposable local account. Replace it before an Onyx addpkg.
+// The module path and mint authority are the funded Onyx account g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54.
 package sampletoken
 
 import (
@@ -18,8 +18,8 @@ var (
 	Token         *grc20.Token
 	privateLedger *grc20.PrivateLedger
 	userTeller    grc20.Teller
-	owner         address = "g1ujz6dlefcntgt9r8hp98676tgk6894n9z3sf5p"
-	mintAuthority address = "g1ujz6dlefcntgt9r8hp98676tgk6894n9z3sf5p"
+	owner         address = "g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54"
+	mintAuthority address = "g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54"
 	mintOpen      bool    = true
 	maxSupply     int64   = 1_000_000
 	burnable      bool    = true

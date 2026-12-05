@@ -124,7 +124,7 @@ export function exactInRouteMessage(input: {
   deadlineUnix: number;
   referrer: string;
   nowMs: number;
-}): VmCall {
+}): never {
   assertGnoAddress(input.caller);
   assertQuoteFresh(input.quote, input.nowMs);
   assertDeadline(input.deadlineUnix, input.nowMs);
@@ -135,25 +135,7 @@ export function exactInRouteMessage(input: {
   if (!input.route.includes("*POOL*") || input.route.includes(",")) {
     throw new Error("Only a continuous multi-hop route can use ExactInSwapRoute.");
   }
-  return {
-    type: "/vm.m_call",
-    value: {
-      caller: input.caller,
-      send: "",
-      pkg_path: GNOSWAP.routerPackage,
-      func: "ExactInSwapRoute",
-      args: [
-        input.quote.inputToken,
-        input.quote.outputToken,
-        input.quote.inputAmount,
-        input.route,
-        "100",
-        input.quote.minimumOutput,
-        String(input.deadlineUnix),
-        input.referrer,
-      ],
-    },
-  };
+  throw new Error("Multi-hop purchase is disabled until a distinct input-to-output route is verified. A same-token round trip is not that route.");
 }
 
 export function buildPurchaseMessages(input: {
@@ -239,8 +221,8 @@ export function mintPositionMessages(input: {
     throw new Error("Minimum liquidity is above the desired amount.");
   }
   return [
-    approveMessage(input.caller, packagePathFromTokenKey(input.token0), GNOSWAP.positionAddress, input.amount0Desired),
-    approveMessage(input.caller, packagePathFromTokenKey(input.token1), GNOSWAP.positionAddress, input.amount1Desired),
+    approveMessage(input.caller, packagePathFromTokenKey(input.token0), GNOSWAP.poolAddress, input.amount0Desired),
+    approveMessage(input.caller, packagePathFromTokenKey(input.token1), GNOSWAP.poolAddress, input.amount1Desired),
     {
       type: "/vm.m_call",
       value: {

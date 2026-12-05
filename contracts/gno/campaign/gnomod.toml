@@ -1,4 +1,4 @@
-module = "gno.land/r/g1ujz6dlefcntgt9r8hp98676tgk6894n9z3sf5p/portcampaign"
+module = "gno.land/r/g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54/portcampaign"
 
 [pkg]
   name = "portcampaign"

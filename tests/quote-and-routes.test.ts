@@ -206,17 +206,17 @@ describe("swap construction", () => {
   it("uses ExactInSwapRoute for a continuous multi-hop path", () => {
     const route = "gno.land/r/gnoswap/gns.GNS:gno.land/r/gnoland/wugnot.wugnot:3000*POOL*gno.land/r/gnoland/wugnot.wugnot:gno.land/r/demo/token.TOK:3000";
     const quote = sampleQuote();
-    const message = exactInRouteMessage({
-      caller,
-      quote: { ...quote, inputToken: "gno.land/r/gnoswap/gns.GNS", outputToken: "gno.land/r/demo/token.TOK", routeSteps: [...quote.routeSteps, ...quote.routeSteps] },
-      route,
-      deadlineUnix: deadline,
-      referrer: "",
-      nowMs: now,
-    });
-    expect(message.value.func).toBe("ExactInSwapRoute");
-    expect(message.value.args[4]).toBe("100");
-    expect(drySwapRouteExpressionFor(message.value.args[0]!, message.value.args[1]!, "1000000", route)).toContain("*POOL*");
+    expect(() =>
+      exactInRouteMessage({
+        caller,
+        quote: { ...quote, inputToken: "gno.land/r/gnoswap/gns.GNS", outputToken: "gno.land/r/demo/token.TOK", routeSteps: [...quote.routeSteps, ...quote.routeSteps] },
+        route,
+        deadlineUnix: deadline,
+        referrer: "",
+        nowMs: now,
+      }),
+    ).toThrow(/distinct input-to-output/);
+    expect(drySwapRouteExpressionFor("gno.land/r/gnoswap/gns.GNS", "gno.land/r/demo/token.TOK", "1000000", route)).toContain("*POOL*");
   });
 
   it("separates pool creation from position mint and refuses launchpad creation", () => {

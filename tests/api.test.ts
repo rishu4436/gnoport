@@ -214,6 +214,15 @@ describe("locked widget purchase", () => {
       payload: { hash: "ab".repeat(32) },
     });
     expect(submitted.statusCode).toBe(200);
+    expect(submitted.json().intent.status).toBe("submitted");
+    expect(submitted.json().attribution).toBeNull();
+    const claimed = await purchaseApp.inject({
+      method: "POST",
+      url: `/v1/transactions/${body.intent.id}/hash`,
+      payload: { hash: "ab".repeat(32), confirmed: true },
+    });
+    expect(claimed.json().intent.status).toBe("submitted");
+    expect(claimed.json().ignoredClientConfirmation).toBe(true);
     const replay = await purchaseApp.inject({
       method: "POST",
       url: `/v1/widgets/${widget.id}/prepare`,

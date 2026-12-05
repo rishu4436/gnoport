@@ -16,6 +16,7 @@ import { assertGnoAddress, assertAllocationsSumTo10000 } from "@velport/validati
 import { signInMessage } from "@velport/wallet-adapters";
 import Fastify, { type FastifyInstance } from "fastify";
 import { verifyAdenaProof } from "./adena-proof.js";
+import { deployManifest, ONYX_DEPLOYER, readOnyxAccount } from "./onyx-deploy.js";
 import { createWidgetQuote, prepareWidgetPurchase, type PurchaseClient } from "./purchase.js";
 import { assertPublicWebhookUrl } from "./ssrf.js";
 
@@ -58,6 +59,29 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
   }));
 
   app.get("/v1/networks", async () => ({ networks: listNetworks() }));
+
+  app.get("/v1/onyx/deploy", async () => deployManifest());
+
+  app.get("/v1/onyx/account/:address", async (request, reply) => {
+    const { address } = request.params as { address: string };
+    if (address !== ONYX_DEPLOYER) return reply.code(400).send({ error: "This balance check is limited to the funded Onyx deployer." });
+    const account = await readOnyxAccount(address);
+    if (!account) return reply.code(404).send({ error: "The account does not exist on Onyx." });
+    return { chainId: "onyx-1", address, ...account, reserveUgnot: "100000000" };
+  });
+
+  app.get("/v1/markets/:id/candles", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const network = getNetwork(id);
+    if (!network) return reply.code(404).send({ error: "Unknown network." });
+    return {
+      chainId: network.chainId,
+      candles: [],
+      available: false,
+      source: network.indexer,
+      reason: "No trade index has been mapped to OHLC. An empty list is the absence of candles, not a flat price.",
+    };
+  });
 
   app.get("/v1/networks/:id/status", async (request, reply) => {
     const { id } = request.params as { id: string };
@@ -378,31 +402,22 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     const body = request.body as { hash?: string; confirmed?: boolean };
     const intent = await store.getIntent(id);
     if (!intent) return reply.code(404).send({ error: "Intent not found." });
+    if (body.hash && !/^[0-9a-fA-F]{64}$/.test(body.hash)) {
+      return reply.code(400).send({ error: "A chain hash is 64 hex characters. A receipt reference is not confirmation." });
+    }
     if (intent.hash && body.hash && intent.hash !== body.hash) {
       return reply.code(409).send({ error: "This intent already has a different hash. It will not be replaced." });
     }
     intent.hash = body.hash ?? intent.hash;
-    intent.status = body.confirmed ? "confirmed" : "submitted";
+    if (intent.status !== "confirmed" && intent.status !== "failed") intent.status = "submitted";
     if (body.hash) await store.consumeQuoteForIntent(intent.id);
-    if (body.confirmed && intent.projectId) {
-      const project = await store.getProject(intent.projectId);
-      const decision = attributeTransaction({
-        projectId: intent.projectId,
-        intentProjectId: intent.projectId,
-        transactionHash: intent.hash || "",
-        chainId: intent.chainId,
-        confirmed: true,
-        environment: intent.environment,
-        referralMatched: Boolean(intent.referral),
-        alreadyCounted: intent.counted,
-        internalTest: false,
-      });
-      if (decision.countAsAdoption) intent.counted = true;
-      await store.saveIntent(intent);
-      return { intent, attribution: decision, project: project?.slug ?? null };
-    }
     await store.saveIntent(intent);
-    return { intent, attribution: null };
+    return {
+      intent,
+      attribution: null,
+      ignoredClientConfirmation: Boolean(body.confirmed),
+      note: "Submission records the hash only. Confirmation is POST /v1/transactions/:id/refresh, which reads tx_result.code from the chain.",
+    };
   });
 
   app.get("/v1/analytics/projects/:id", async (request, reply) => {

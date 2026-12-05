@@ -10,7 +10,7 @@ if [ -z "${GNO_ROOT:-}" ] || [ ! -d "$GNO_ROOT/gnovm/stdlibs" ]; then
 fi
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 fail=0
-for dir in registry vesting distribution campaign receipts sampletoken; do
+for dir in registry vesting distribution campaign receipts sampletoken vpts; do
   echo "==== $dir ===="
   (
     cd "$root/contracts/gno/$dir"

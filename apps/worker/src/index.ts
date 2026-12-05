@@ -19,7 +19,7 @@ async function main() {
   const network = getNetwork(networkId);
   if (!network) throw new Error(`Unknown network ${networkId}.`);
   const status = await gnoStatus(network.rpc[0]!);
-  console.log(JSON.stringify({ worker: "velport", chainId: status.chainId, height: status.height, note: "Submitted hashes stay submitted until the tx endpoint returns code 0." }));
+  console.log(JSON.stringify({ worker: "velport", chainId: status.chainId, height: status.height, note: "Submitted hashes stay submitted until the chain result is a success." }));
 }
 
 if (process.argv[1]?.includes("index.ts")) {

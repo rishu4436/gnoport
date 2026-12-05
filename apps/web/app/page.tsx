@@ -12,6 +12,8 @@ export default function HomePage() {
           <p className="lede">VELPORT is distribution infrastructure. GnoSwap provides liquidity. Projects get a token studio, a purchase widget, and links that still require a wallet signature.</p>
           <div className="actions">
             <Link className="btn" href="/build/token">Open Token Studio</Link>
+            <Link className="btn" href="/deploy">Deploy on Onyx</Link>
+            <Link className="btn" href="/connect">Connect Adena</Link>
             <Link className="btn-ghost" href="/app/trade">Request a live quote</Link>
           </div>
         </div>

@@ -36,6 +36,8 @@ export const GNOSWAP = {
   poolCreationFeeGns: "100000000",
   gnsPackage: "gno.land/r/gnoswap/gns",
   gnsTokenKey: "gno.land/r/gnoswap/gns.GNS",
+  /** Live `gno.land/r/gnoswap/gns.Decimals()` returned `(6 int)` on onyx-1, 2026-12-05. GetDecimals() is not declared. */
+  gnsDecimals: 6,
   feeTiers: [100, 500, 3000, 10000],
   /** Q64.96 encoding of price 1. Callers must pass the price they intend. */
   sqrtPriceOneX96: "79228162514264337593543950336",

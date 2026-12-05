@@ -29,6 +29,18 @@ function addressFrom(account: AdenaAccount | null): string {
   return account?.data?.address ?? "";
 }
 
+function chainHash(value: string): string {
+  const trimmed = value.trim();
+  if (/^[0-9a-fA-F]{64}$/.test(trimmed)) return trimmed.toLowerCase();
+  try {
+    const bytes = Uint8Array.from(atob(trimmed), (char) => char.charCodeAt(0));
+    if (bytes.length !== 32) return "";
+    return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return "";
+  }
+}
+
 function SignBody() {
   const params = useSearchParams();
   const widgetId = params.get("widget") ?? "";
@@ -85,17 +97,17 @@ function SignBody() {
     }
     const response = await adena.DoContract({
       messages: prepared.messages,
-      gasFee: 1_000_000,
-      gasWanted: 8_000_000,
       memo: `VELPORT ${prepared.intent.id}`,
+      networkInfo: prepared.networkInfo,
     });
-    const hash = response.data?.hash ?? "";
+    const rawHash = response.data?.hash ?? "";
+    const hash = chainHash(rawHash);
     if (!hash) {
-      setResult(walletDetail(response.type ?? response.status));
+      setResult(rawHash ? `Adena returned ${rawHash}, which is not a 32-byte chain hash. Nothing was recorded.` : walletDetail(response.type ?? response.status));
       return;
     }
     await api(`/v1/transactions/${prepared.intent.id}/hash`, { method: "POST", body: JSON.stringify({ hash }) });
-    const refreshed = await api<{ chainStatus: string }>(`/v1/transactions/${prepared.intent.id}/refresh`, { method: "POST" });
+    const refreshed = await api<{ chainStatus: string }>(`/v1/transactions/${prepared.intent.id}/refresh`, { method: "POST", body: "{}" });
     setResult(`Hash ${hash}\nChain status: ${refreshed.chainStatus}\nA submitted hash is not a completed purchase until the status is confirmed.`);
   }
 
