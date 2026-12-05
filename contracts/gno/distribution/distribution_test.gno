@@ -19,4 +19,13 @@ func TestDuplicateClaim(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected a different caller to fail")
 	}
+	_, err = MarkClaimed(nil, beneficiary)
+	if err == nil {
+		t.Fatal("expected a missing allocation to fail")
+	}
+	negative := &Allocation{Beneficiary: beneficiary, Amount: -1, Claimed: false}
+	_, err = MarkClaimed(negative, beneficiary)
+	if err == nil {
+		t.Fatal("expected a negative allocation to fail")
+	}
 }

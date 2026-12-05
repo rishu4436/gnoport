@@ -2,16 +2,16 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { TradePanel } from "../../../src/panels";
+import { LockedPurchase } from "../../../src/purchase";
 
 function WidgetBody() {
   const params = useSearchParams();
-  const widget = params.get("widget") || "preview";
+  const widget = params.get("widget") || "";
   return (
     <div className="page">
-      <p className="kicker">Widget {widget}</p>
-      <TradePanel />
-      <p className="lede" style={{ fontSize: 14 }}>Signing opens on this origin. The embedding site does not receive your keys.</p>
+      <p className="kicker">Widget</p>
+      {widget && widget !== "preview" ? <LockedPurchase widgetId={widget} /> : <p className="lede">Add a widget id to load a saved purchase.</p>}
+      <p className="lede" style={{ fontSize: 14 }}>Signing opens in a VELPORT window. The embedding site does not receive keys and cannot replace the saved token or the recipient.</p>
     </div>
   );
 }

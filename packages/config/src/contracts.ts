@@ -29,6 +29,16 @@ export const GNOSWAP = {
   routerZeroMeansNoLimit: true,
   minSqrtRatioX96: "4295128739",
   maxSqrtRatioX96: "1461446703485210103287273052203988822378723970342",
+  /** vm/qfuncs and gnoweb on Onyx, 2026-12-05. */
+  poolAddress: "g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v",
+  positionAddress: "g1y3uyaa63sjxvah2cx3c2usavwvx97kl8m2v7ye",
+  /** pool.GetPoolCreationFee() returned (100000000 int64). Charged in GNS, not ugnot. */
+  poolCreationFeeGns: "100000000",
+  gnsPackage: "gno.land/r/gnoswap/gns",
+  gnsTokenKey: "gno.land/r/gnoswap/gns.GNS",
+  feeTiers: [100, 500, 3000, 10000],
+  /** Q64.96 encoding of price 1. Callers must pass the price they intend. */
+  sqrtPriceOneX96: "79228162514264337593543950336",
   observedPools: [
     {
       chainId: "onyx-1",

@@ -32,6 +32,28 @@ export interface WidgetConfig {
   slippageBps: number;
   origins: string[];
   mode: string;
+  fee: number;
+  wrapNative: boolean;
+}
+
+export interface BoundQuote {
+  id: string;
+  widgetId: string;
+  projectId: string;
+  chainId: string;
+  inputToken: string;
+  outputToken: string;
+  fee: number;
+  amountIn: string;
+  expectedOutput: string;
+  minimumOutput: string;
+  route: string;
+  slippageBps: number;
+  expiresAt: number;
+  parentOrigin: string;
+  wrapNative: boolean;
+  consumed: boolean;
+  intentId: string | null;
 }
 
 export interface MagicLink {
@@ -82,6 +104,7 @@ export class MemoryStore {
   readonly projects = new Map<string, Project>();
   readonly members = new Map<string, Map<string, Role>>();
   readonly widgets = new Map<string, WidgetConfig>();
+  readonly boundQuotes = new Map<string, BoundQuote>();
   readonly links = new Map<string, MagicLink>();
   readonly intents = new Map<string, Intent>();
   readonly sessions = new Map<string, Session>();
@@ -115,15 +138,37 @@ export class MemoryStore {
     return role;
   }
 
-  saveWidget(input: Omit<WidgetConfig, "id" | "version"> & { id?: string }): WidgetConfig {
+  saveWidget(input: Omit<WidgetConfig, "id" | "version" | "fee" | "wrapNative"> & { id?: string; fee?: number; wrapNative?: boolean }): WidgetConfig {
     const existing = input.id ? this.widgets.get(input.id) : undefined;
     const widget: WidgetConfig = {
       ...input,
+      fee: input.fee ?? existing?.fee ?? 3000,
+      wrapNative: input.wrapNative ?? existing?.wrapNative ?? false,
       id: existing?.id ?? input.id ?? id("wgt"),
       version: (existing?.version ?? 0) + 1,
     };
     this.widgets.set(widget.id, widget);
     return widget;
+  }
+
+  saveBoundQuote(input: Omit<BoundQuote, "id" | "consumed" | "intentId">): BoundQuote {
+    const quote: BoundQuote = { ...input, id: id("q"), consumed: false, intentId: null };
+    this.boundQuotes.set(quote.id, quote);
+    return quote;
+  }
+
+  getBoundQuote(id: string): BoundQuote | null {
+    return this.boundQuotes.get(id) ?? null;
+  }
+
+  saveBoundQuoteRow(quote: BoundQuote): void {
+    this.boundQuotes.set(quote.id, quote);
+  }
+
+  consumeQuoteForIntent(intentId: string): void {
+    for (const quote of this.boundQuotes.values()) {
+      if (quote.intentId === intentId) quote.consumed = true;
+    }
   }
 
   createLink(input: Omit<MagicLink, "id" | "code" | "visits">): MagicLink {

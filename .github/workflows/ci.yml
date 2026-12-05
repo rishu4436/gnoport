@@ -16,3 +16,19 @@ jobs:
       - run: npm test
       - run: npm run lint
       - run: npm run build:web
+  gno:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.11"
+      - name: Checkout Gno v1.8.1
+        run: git clone --depth 1 --branch v1.8.1 https://github.com/gnolang/gno.git "$RUNNER_TEMP/gno"
+      - name: Build gno from that checkout
+        working-directory: ${{ runner.temp }}/gno
+        run: make install.gno
+      - name: Test native packages
+        run: |
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          GNO_ROOT="$RUNNER_TEMP/gno" sh scripts/ci-gno.sh

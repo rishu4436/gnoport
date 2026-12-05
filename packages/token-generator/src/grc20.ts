@@ -130,7 +130,11 @@ func Mint(cur realm, to address, amount int64) {
 	if amount < 0 {
 		panic(errors.New("invalid amount"))
 	}
-	if maxSupply >= 0 && Token.TotalSupply()+amount > maxSupply {
+	supply := Token.TotalSupply()
+	if amount > 0 && supply > (1<<63-1)-amount {
+		panic(errors.New("supply overflow"))
+	}
+	if maxSupply >= 0 && supply+amount > maxSupply {
 		panic(ErrSupplyCap)
 	}
 	if err := privateLedger.Mint(to, amount); err != nil {

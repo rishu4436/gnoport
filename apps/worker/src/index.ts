@@ -1,5 +1,5 @@
 import { getNetwork } from "@velport/config";
-import { gnoStatus } from "@velport/gno-client";
+import { gnoStatus, readTransaction } from "@velport/gno-client";
 
 export interface TrackedTx {
   chainId: string;
@@ -10,16 +10,8 @@ export interface TrackedTx {
 export async function refreshTransaction(tx: TrackedTx, fetchImpl: typeof fetch = fetch): Promise<TrackedTx> {
   const network = getNetwork(tx.chainId);
   if (!network || network.rpc.length === 0) return { ...tx, status: "unknown" };
-  const hash = tx.hash.startsWith("0x") ? tx.hash.slice(2) : tx.hash;
-  const response = await fetchImpl(`${network.rpc[0]}/tx?hash=0x${hash}`);
-  if (response.status === 404) return { ...tx, status: "submitted" };
-  if (!response.ok) return { ...tx, status: "unknown" };
-  const body = (await response.json()) as { result?: { tx_result?: { code?: number } }; error?: { message?: string } };
-  if (body.error) return { ...tx, status: "unknown" };
-  const code = body.result?.tx_result?.code;
-  if (code === 0) return { ...tx, status: "confirmed" };
-  if (typeof code === "number") return { ...tx, status: "failed" };
-  return { ...tx, status: "unknown" };
+  const status = await readTransaction(network.rpc[0]!, tx.hash, fetchImpl);
+  return { ...tx, status };
 }
 
 async function main() {

@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import pg from "pg";
-import type { Challenge, Intent, MagicLink, Project, Role, Session, Verification, WidgetConfig } from "./memory.js";
+import type { BoundQuote, Challenge, Intent, MagicLink, Project, Role, Session, Verification, WidgetConfig } from "./memory.js";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS velport_projects (
@@ -81,6 +81,11 @@ CREATE TABLE IF NOT EXISTS velport_api_keys (
   project_id text NOT NULL,
   hash text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS velport_bound_quotes (
+  id text PRIMARY KEY,
+  widget_id text NOT NULL,
+  quote jsonb NOT NULL
+);
 `;
 
 function nid(prefix: string): string {
@@ -154,9 +159,15 @@ export class PostgresStore {
     );
   }
 
-  async saveWidget(input: Omit<WidgetConfig, "id" | "version"> & { id?: string }): Promise<WidgetConfig> {
+  async saveWidget(input: Omit<WidgetConfig, "id" | "version" | "fee" | "wrapNative"> & { id?: string; fee?: number; wrapNative?: boolean }): Promise<WidgetConfig> {
     const existing = input.id ? await this.getWidget(input.id) : null;
-    const widget: WidgetConfig = { ...input, id: existing?.id ?? input.id ?? nid("wgt"), version: (existing?.version ?? 0) + 1 };
+    const widget: WidgetConfig = {
+      ...input,
+      fee: input.fee ?? existing?.fee ?? 3000,
+      wrapNative: input.wrapNative ?? existing?.wrapNative ?? false,
+      id: existing?.id ?? input.id ?? nid("wgt"),
+      version: (existing?.version ?? 0) + 1,
+    };
     await this.pool.query(
       `INSERT INTO velport_widgets (id, project_id, version, config) VALUES ($1,$2,$3,$4)
        ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, config = EXCLUDED.config`,
@@ -167,7 +178,31 @@ export class PostgresStore {
 
   async getWidget(id: string): Promise<WidgetConfig | null> {
     const result = await this.pool.query("SELECT config FROM velport_widgets WHERE id = $1", [id]);
-    return (result.rows[0]?.config as WidgetConfig | undefined) ?? null;
+    const widget = result.rows[0]?.config as WidgetConfig | undefined;
+    if (!widget) return null;
+    return { ...widget, fee: widget.fee ?? 3000, wrapNative: widget.wrapNative ?? false, origins: widget.origins ?? [] };
+  }
+
+  async saveBoundQuote(input: Omit<BoundQuote, "id" | "consumed" | "intentId">): Promise<BoundQuote> {
+    const quote: BoundQuote = { ...input, id: nid("q"), consumed: false, intentId: null };
+    await this.pool.query("INSERT INTO velport_bound_quotes (id, widget_id, quote) VALUES ($1,$2,$3)", [quote.id, quote.widgetId, quote]);
+    return quote;
+  }
+
+  async getBoundQuote(id: string): Promise<BoundQuote | null> {
+    const result = await this.pool.query("SELECT quote FROM velport_bound_quotes WHERE id = $1", [id]);
+    return (result.rows[0]?.quote as BoundQuote | undefined) ?? null;
+  }
+
+  async saveBoundQuoteRow(quote: BoundQuote): Promise<void> {
+    await this.pool.query("UPDATE velport_bound_quotes SET quote = $2 WHERE id = $1", [quote.id, quote]);
+  }
+
+  async consumeQuoteForIntent(intentId: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE velport_bound_quotes SET quote = jsonb_set(quote, '{consumed}', 'true'::jsonb) WHERE quote->>'intentId' = $1`,
+      [intentId],
+    );
   }
 
   async createLink(input: Omit<MagicLink, "id" | "code" | "visits">): Promise<MagicLink> {

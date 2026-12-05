@@ -1,5 +1,6 @@
 // portregistry stores project ownership and metadata commitments.
-// Replace DEPLOYER in gnomod.toml with the deploying g1 address before addpkg.
+// The module path uses the disposable local development address g1ujz6dlefcntgt9r8hp98676tgk6894n9z3sf5p.
+// Replace it with the deploying account before an Onyx addpkg. The key is not stored in this repository.
 // Username namespaces are not assumed to be available.
 package portregistry
 

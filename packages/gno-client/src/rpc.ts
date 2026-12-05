@@ -67,6 +67,20 @@ export async function gnoStatus(rpc: string, fetchImpl: typeof fetch = fetch): P
   return { chainId, height, catchingUp: Boolean(body.result?.sync_info?.catching_up) };
 }
 
+export async function readTransaction(rpc: string, hash: string, fetchImpl: typeof fetch = fetch): Promise<"submitted" | "confirmed" | "failed" | "unknown"> {
+  const bare = hash.startsWith("0x") ? hash.slice(2) : hash;
+  if (!/^[0-9a-fA-F]{64}$/.test(bare)) return "unknown";
+  const response = await fetchImpl(`${rpc.replace(/\/$/, "")}/tx?hash=0x${bare}`);
+  if (response.status === 404) return "submitted";
+  if (!response.ok) return "unknown";
+  const body = (await response.json()) as { result?: { tx_result?: { code?: number } }; error?: { message?: string } };
+  if (body.error) return "unknown";
+  const code = body.result?.tx_result?.code;
+  if (code === 0) return "confirmed";
+  if (typeof code === "number") return "failed";
+  return "unknown";
+}
+
 export async function readNetworkStatus(networkId: string, fetchImpl: typeof fetch = fetch): Promise<StatusResult> {
   const network = getNetwork(networkId);
   if (!network || network.rpc.length === 0) throw new Error(`No RPC configured for ${networkId}.`);

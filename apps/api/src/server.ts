@@ -5,8 +5,9 @@ import { attributeTransaction } from "@velport/analytics-sdk";
 import { quoteBridge } from "@velport/bridge-adapter";
 import { BRIDGE, EXECUTION_FEE_BPS, GNOSWAP, getNetwork, listNetworks } from "@velport/config";
 import { executionDisabled, MemoryStore, type ProductStore, type Project } from "@velport/database";
-import { readNetworkStatus } from "@velport/gno-client";
-import { quoteExactInSingle } from "@velport/gnoswap-adapter";
+import { readNetworkStatus, readTransaction } from "@velport/gno-client";
+import { quoteExactInSingle, type QuoteRequest } from "@velport/gnoswap-adapter";
+import type { SwapQuote } from "@velport/transaction-engine";
 import { analyzeToken } from "@velport/risk-engine";
 import { composeSolanaToGno } from "@velport/routing-engine";
 import { generateGrc20, type TokenDraft } from "@velport/token-generator";
@@ -15,12 +16,14 @@ import { assertGnoAddress, assertAllocationsSumTo10000 } from "@velport/validati
 import { signInMessage } from "@velport/wallet-adapters";
 import Fastify, { type FastifyInstance } from "fastify";
 import { verifyAdenaProof } from "./adena-proof.js";
+import { createWidgetQuote, prepareWidgetPurchase, type PurchaseClient } from "./purchase.js";
 import { assertPublicWebhookUrl } from "./ssrf.js";
 
 export interface ApiOptions {
   readonly store?: ProductStore;
   readonly origin?: string;
   readonly logger?: boolean;
+  readonly quoteSwap?: (request: QuoteRequest) => Promise<SwapQuote>;
 }
 
 function slugify(value: string): string {
@@ -177,8 +180,14 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
   });
 
   app.post("/v1/widgets", async (request, reply) => {
-    const body = request.body as { projectId?: string; address?: string; name?: string; origins?: string[]; inputToken?: string; outputToken?: string; slippageBps?: number; primaryColor?: string };
+    const body = request.body as { projectId?: string; address?: string; name?: string; origins?: string[]; inputToken?: string; outputToken?: string; slippageBps?: number; primaryColor?: string; fee?: number; wrapNative?: boolean };
     if (!body.projectId || !body.address) return reply.code(400).send({ error: "projectId and address are required." });
+    const fee = body.fee ?? 3000;
+    if (![100, 500, 3000, 10000].includes(fee)) return reply.code(400).send({ error: "Fee tier must be 100, 500, 3000, or 10000." });
+    const inputToken = body.inputToken || "gno.land/r/gnoland/wugnot.wugnot";
+    if (body.wrapNative && inputToken !== "gno.land/r/gnoland/wugnot.wugnot") {
+      return reply.code(400).send({ error: "Native wrapping only applies when the input token is wugnot." });
+    }
     try {
       await store.assertRole(body.projectId, body.address, ["owner", "admin", "editor"]);
       const widget = await store.saveWidget({
@@ -189,16 +198,50 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
         textColor: "#F4F7FA",
         theme: "dark",
         radius: 8,
-        inputToken: body.inputToken || "gno.land/r/gnoland/wugnot.wugnot",
+        inputToken,
         outputToken: body.outputToken || "gno.land/r/gnoswap/gns.GNS",
         slippageBps: Math.min(body.slippageBps ?? 50, 1000),
         origins: body.origins ?? [],
         mode: "swap",
+        fee,
+        wrapNative: Boolean(body.wrapNative),
       });
       return reply.code(201).send({ widget });
     } catch (error) {
       return reply.code(403).send({ error: error instanceof Error ? error.message : "Forbidden." });
     }
+  });
+
+  app.post("/v1/widgets/:id/quote", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as PurchaseClient;
+    const parent = request.headers["x-velport-parent"];
+    const result = await createWidgetQuote({
+      store,
+      widgetId: id,
+      parentOrigin: typeof parent === "string" ? parent : "",
+      amountIn: body.amountIn ?? "",
+      client: body,
+      quoteSwap: options.quoteSwap,
+    });
+    return reply.code(result.status).send(result.body);
+  });
+
+  app.post("/v1/widgets/:id/prepare", async (request, reply) => {
+    if (executionDisabled()) {
+      return reply.code(423).send({ error: "New transaction preparation is disabled by the operator switch. Existing assets are not frozen." });
+    }
+    const { id } = request.params as { id: string };
+    const body = (request.body ?? {}) as PurchaseClient & { quoteId?: string };
+    if (!body.quoteId || !body.caller) return reply.code(400).send({ error: "quoteId and caller are required." });
+    const result = await prepareWidgetPurchase({
+      store,
+      widgetId: id,
+      quoteId: body.quoteId,
+      caller: body.caller,
+      client: body,
+    });
+    return reply.code(result.status).send(result.body);
   });
 
   app.get("/v1/widgets/:id", async (request, reply) => {
@@ -302,6 +345,34 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     return { intent, note: "Preparation does not sign or broadcast." };
   });
 
+  app.post("/v1/transactions/:id/refresh", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const intent = await store.getIntent(id);
+    if (!intent?.hash) return reply.code(409).send({ error: "This intent has no transaction hash yet." });
+    const network = getNetwork(intent.chainId);
+    if (!network || network.rpc.length === 0) return reply.code(409).send({ error: "This chain has no RPC configured." });
+    const chainStatus = await readTransaction(network.rpc[0]!, intent.hash);
+    if (chainStatus === "confirmed") intent.status = "confirmed";
+    else if (chainStatus === "failed") intent.status = "failed";
+    else if (chainStatus === "submitted") intent.status = "submitted";
+    if (chainStatus === "confirmed" && intent.projectId && !intent.counted) {
+      const decision = attributeTransaction({
+        projectId: intent.projectId,
+        intentProjectId: intent.projectId,
+        transactionHash: intent.hash,
+        chainId: intent.chainId,
+        confirmed: true,
+        environment: intent.environment,
+        referralMatched: Boolean(intent.referral),
+        alreadyCounted: intent.counted,
+        internalTest: intent.environment === "local",
+      });
+      if (decision.countAsAdoption) intent.counted = true;
+    }
+    await store.saveIntent(intent);
+    return { intent, chainStatus };
+  });
+
   app.post("/v1/transactions/:id/hash", async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = request.body as { hash?: string; confirmed?: boolean };
@@ -312,6 +383,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     }
     intent.hash = body.hash ?? intent.hash;
     intent.status = body.confirmed ? "confirmed" : "submitted";
+    if (body.hash) await store.consumeQuoteForIntent(intent.id);
     if (body.confirmed && intent.projectId) {
       const project = await store.getProject(intent.projectId);
       const decision = attributeTransaction({

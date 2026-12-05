@@ -28,7 +28,7 @@ export default function HomePage() {
       </section>
       <section className="grid-3" style={{ marginTop: 36 }}>
         {[
-          ["Trade", "Single-hop quotes come from pool DrySwap on the selected network. Execution stays off when the simulation fails.", "/app/trade"],
+          ["Trade", "Single-hop quotes come from router DrySwapRoute. Execution stays off when the simulation fails.", "/app/trade"],
           ["Launch", "Generate a reviewed GRC20 package under the founder's address namespace and sign the deployment in a wallet.", "/build/token"],
           ["Embed", "The widget iframe loads from this origin. The host site cannot replace the recipient after review.", "/build/widgets"],
         ].map(([title, copy, href]) => (

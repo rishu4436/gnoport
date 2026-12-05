@@ -32,7 +32,7 @@ export function TradePanel() {
   return (
     <section className="panel">
       <h2 style={{ marginTop: 0 }}>Trade</h2>
-      <p className="lede" style={{ fontSize: 15 }}>Quotes use gno.land/r/gnoswap/pool.DrySwap and then the published 15 bps router fee. A failed simulation disables execution. GNS decimals are not displayed because GetDecimals() is not exported.</p>
+      <p className="lede" style={{ fontSize: 15 }}>Quotes use router DrySwapRoute. Pool DrySwap is only a comparison. A failed simulation disables execution. GNS and wugnot do not export GetDecimals(), so amounts stay in base units.</p>
       <div className="grid-2">
         <label>Input token key<input value={tokenIn} onChange={(event) => setTokenIn(event.target.value)} /></label>
         <label>Output token key<input value={tokenOut} onChange={(event) => setTokenOut(event.target.value)} /></label>

@@ -8,6 +8,11 @@ export interface Hop {
 
 const TOKEN_KEY = /^gno\.land\/r\/[a-z0-9][a-z0-9_/-]*\.[A-Za-z0-9_-]{1,11}$/;
 
+export function packagePathFromTokenKey(tokenKey: string): string {
+  assertTokenKey(tokenKey);
+  return tokenKey.slice(0, tokenKey.lastIndexOf("."));
+}
+
 export function assertTokenKey(value: string): void {
   if (value === "ugnot" || value.endsWith(".ugnot")) {
     throw new Error("Router swaps do not accept native ugnot. Wrap it to wugnot first.");

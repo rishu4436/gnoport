@@ -20,6 +20,10 @@ export function loaderSource(appOrigin: string): string {
       window.addEventListener("message", (event) => {
         if (event.origin !== ORIGIN) return;
         if (!event.data || event.data.channel !== "velport.widget.v1") return;
+        if (event.data.type === "request-parent" && frame.contentWindow) {
+          frame.contentWindow.postMessage({ channel: "velport.widget.v1", type: "parent", payload: { origin: location.origin } }, ORIGIN);
+          return;
+        }
         this.dispatchEvent(new CustomEvent("velport", { detail: event.data }));
       });
     }

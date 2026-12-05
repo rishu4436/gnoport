@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { quoteBridge } from "@velport/bridge-adapter";
-import { canonicalPoolPath, drySwapExpression, interpretDrySwap } from "@velport/gnoswap-adapter";
+import { buildPurchaseMessages, canonicalPoolPath, createPoolMessages, drySwapExpression, drySwapRouteExpression, drySwapRouteExpressionFor, exactInRouteMessage, interpretDecimals, interpretDrySwap, interpretRouterDrySwap, launchpadCreateProjectMessage, mintPositionMessages } from "@velport/gnoswap-adapter";
 import { composeSolanaToGno } from "@velport/routing-engine";
-import { assetLocation, transition } from "@velport/transaction-engine";
+import { assetLocation, transition, type SwapQuote } from "@velport/transaction-engine";
 import { shouldRebroadcast } from "@velport/transaction-engine";
 import { attributeTransaction } from "@velport/analytics-sdk";
 import { generateGrc20 } from "@velport/token-generator";
@@ -22,6 +22,19 @@ describe("gnoswap quote interpretation", () => {
     expect(pool.zeroForOne).toBe(true);
     expect(pool.poolPath).toBe("gno.land/r/gnoland/wugnot.wugnot:gno.land/r/gnoswap/gns.GNS:3000");
     expect(interpretDrySwap(LIVE_DRYSWAP, true)).toEqual({ grossOut: "4288839" });
+  });
+
+  it("reads a router DrySwapRoute result without subtracting the fee again", () => {
+    const data = `("1000000" string)\n("4282406" string)\n(undefined)`;
+    expect(interpretRouterDrySwap(data)).toEqual({ amountIn: "1000000", amountOut: "4282406" });
+    const expression = drySwapRouteExpression(
+      "gno.land/r/gnoland/wugnot.wugnot",
+      "gno.land/r/gnoswap/gns.GNS",
+      3000,
+      "1000000",
+    );
+    expect(expression).toContain("DrySwapRoute(");
+    expect(expression).toContain("EXACT_IN");
   });
 
   it("refuses native ugnot and builds a single expression", () => {
@@ -131,7 +144,140 @@ describe("state, attribution, and tokens", () => {
     const source = generated.files[0]?.body ?? "";
     expect(source).toContain("gno.land/p/nt/grc20/v0");
     expect(source).toContain("privateLedger.Mint");
+    expect(source).toContain("supply overflow");
     expect(source).not.toContain("blacklist");
     expect(generated.disclosures.join(" ")).toMatch(/No further minting/);
+  });
+});
+
+function sampleQuote(): SwapQuote {
+  const now = Date.now();
+  return {
+    quoteId: "q1",
+    chainId: "onyx-1",
+    inputToken: "gno.land/r/gnoland/wugnot.wugnot",
+    outputToken: "gno.land/r/gnoswap/gns.GNS",
+    inputAmount: "1000000",
+    expectedOutput: "4282406",
+    minimumOutput: "4260993",
+    routeSteps: [
+      {
+        chainId: "onyx-1",
+        protocol: "gnoswap-router-dryswaproute",
+        inputToken: "gno.land/r/gnoland/wugnot.wugnot",
+        outputToken: "gno.land/r/gnoswap/gns.GNS",
+        inputAmount: "1000000",
+        expectedOutput: "4282406",
+      },
+    ],
+    estimatedFees: [],
+    priceImpactBps: null,
+    quotedAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 60_000).toISOString(),
+    blockHeight: "1",
+    executable: true,
+    reason: "test",
+    source: "test",
+  };
+}
+
+describe("swap construction", () => {
+  const caller = "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5";
+  const now = Date.now();
+  const deadline = Math.floor(now / 1000) + 600;
+
+  it("wraps, approves the router, and keeps the quoted minimum", () => {
+    const messages = buildPurchaseMessages({
+      caller,
+      quote: sampleQuote(),
+      route: "gno.land/r/gnoland/wugnot.wugnot:gno.land/r/gnoswap/gns.GNS:3000",
+      fee: 3000,
+      deadlineUnix: deadline,
+      referrer: "",
+      nowMs: now,
+      wrapNative: true,
+    });
+    expect(messages.map((message) => message.value.func)).toEqual(["Deposit", "Approve", "ExactInSingleSwapRoute"]);
+    expect(messages[1]?.value.args).toEqual(["g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp", "1000000"]);
+    expect(messages[2]?.value.args[4]).toBe("4260993");
+    expect(messages[0]?.value.send).toBe("1000000ugnot");
+  });
+
+  it("uses ExactInSwapRoute for a continuous multi-hop path", () => {
+    const route = "gno.land/r/gnoswap/gns.GNS:gno.land/r/gnoland/wugnot.wugnot:3000*POOL*gno.land/r/gnoland/wugnot.wugnot:gno.land/r/demo/token.TOK:3000";
+    const quote = sampleQuote();
+    const message = exactInRouteMessage({
+      caller,
+      quote: { ...quote, inputToken: "gno.land/r/gnoswap/gns.GNS", outputToken: "gno.land/r/demo/token.TOK", routeSteps: [...quote.routeSteps, ...quote.routeSteps] },
+      route,
+      deadlineUnix: deadline,
+      referrer: "",
+      nowMs: now,
+    });
+    expect(message.value.func).toBe("ExactInSwapRoute");
+    expect(message.value.args[4]).toBe("100");
+    expect(drySwapRouteExpressionFor(message.value.args[0]!, message.value.args[1]!, "1000000", route)).toContain("*POOL*");
+  });
+
+  it("separates pool creation from position mint and refuses launchpad creation", () => {
+    const created = createPoolMessages({
+      caller,
+      token0: "gno.land/r/gnoland/wugnot.wugnot",
+      token1: "gno.land/r/gnoswap/gns.GNS",
+      fee: 3000,
+      sqrtPriceX96: "79228162514264337593543950336",
+    });
+    expect(created.map((message) => message.value.func)).toEqual(["Approve", "CreatePool"]);
+    expect(created[0]?.value.args).toEqual(["g1dexaf6aqkkyr9yfy9d5up69lsn7ra80af34g5v", "100000000"]);
+    expect(created[1]?.value.pkg_path).toBe("gno.land/r/gnoswap/pool");
+    const minted = mintPositionMessages({
+      caller,
+      token0: "gno.land/r/gnoland/wugnot.wugnot",
+      token1: "gno.land/r/gnoswap/gns.GNS",
+      fee: 3000,
+      tickLower: -600,
+      tickUpper: 600,
+      amount0Desired: "1000000",
+      amount1Desired: "1000000",
+      amount0Min: "900000",
+      amount1Min: "900000",
+      deadlineUnix: deadline,
+      nowMs: now,
+      mintTo: caller,
+      referrer: "",
+    });
+    expect(minted[2]?.value.func).toBe("Mint");
+    expect(minted[2]?.value.pkg_path).toBe("gno.land/r/gnoswap/position");
+    expect(() => launchpadCreateProjectMessage()).toThrow(/administrator/);
+    expect(interpretDecimals("(6 int)")).toEqual({ decimals: 6 });
+    expect(interpretDecimals("name GetDecimals not declared")).toEqual({ error: expect.stringContaining("not declared") });
+  });
+
+  it("rejects an expired deadline and a round trip", () => {
+    expect(() =>
+      buildPurchaseMessages({
+        caller,
+        quote: sampleQuote(),
+        route: "gno.land/r/gnoland/wugnot.wugnot:gno.land/r/gnoswap/gns.GNS:3000",
+        fee: 3000,
+        deadlineUnix: Math.floor(now / 1000) - 1,
+        referrer: "",
+        nowMs: now,
+        wrapNative: false,
+      }),
+    ).toThrow(/Deadline/);
+    const round = sampleQuote();
+    expect(() =>
+      buildPurchaseMessages({
+        caller,
+        quote: { ...round, outputToken: round.inputToken },
+        route: "gno.land/r/gnoland/wugnot.wugnot:gno.land/r/gnoland/wugnot.wugnot:3000",
+        fee: 3000,
+        deadlineUnix: deadline,
+        referrer: "",
+        nowMs: now,
+        wrapNative: false,
+      }),
+    ).toThrow(/same token/);
   });
 });
