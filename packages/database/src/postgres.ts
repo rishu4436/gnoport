@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import pg from "pg";
-import type { BoundQuote, Challenge, Intent, MagicLink, Project, Role, Session, Verification, WidgetConfig } from "./memory.js";
+import type { BoundQuote, Challenge, Intent, IntentExpectation, MagicLink, Notice, Project, Role, Session, Verification, WidgetConfig } from "./memory.js";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS velport_projects (
@@ -48,8 +48,10 @@ CREATE TABLE IF NOT EXISTS velport_intents (
   kind text NOT NULL,
   environment text NOT NULL,
   referral text,
-  counted boolean NOT NULL DEFAULT false
+  counted boolean NOT NULL DEFAULT false,
+  expectation jsonb
 );
+ALTER TABLE velport_intents ADD COLUMN IF NOT EXISTS expectation jsonb;
 CREATE UNIQUE INDEX IF NOT EXISTS velport_intent_hash ON velport_intents (chain_id, hash) WHERE hash IS NOT NULL;
 CREATE TABLE IF NOT EXISTS velport_events (
   id text PRIMARY KEY,
@@ -75,6 +77,14 @@ CREATE TABLE IF NOT EXISTS velport_webhooks (
   id text PRIMARY KEY,
   project_id text NOT NULL,
   url text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS velport_notifications (
+  id text PRIMARY KEY,
+  project_id text NOT NULL,
+  kind text NOT NULL,
+  body text NOT NULL,
+  at timestamptz NOT NULL,
+  delivered boolean NOT NULL DEFAULT false
 );
 CREATE TABLE IF NOT EXISTS velport_api_keys (
   id text PRIMARY KEY,
@@ -251,16 +261,54 @@ export class PostgresStore {
 
   async recordIntent(input: Omit<Intent, "id" | "counted">): Promise<Intent> {
     if (input.hash) {
-      const existing = await this.pool.query("SELECT * FROM velport_intents WHERE chain_id = $1 AND hash = $2", [input.chainId, input.hash]);
-      if (existing.rows[0]) return rowToIntent(existing.rows[0]);
+      const existing = await this.intentByHash(input.chainId, input.hash);
+      if (existing) return existing;
     }
-    const intent: Intent = { ...input, id: nid("int"), counted: false };
+    const intent: Intent = { ...input, id: nid("int"), counted: false, expectation: input.expectation ?? null };
     await this.pool.query(
-      `INSERT INTO velport_intents (id, project_id, chain_id, hash, status, kind, environment, referral, counted)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false)`,
-      [intent.id, intent.projectId, intent.chainId, intent.hash, intent.status, intent.kind, intent.environment, intent.referral],
+      `INSERT INTO velport_intents (id, project_id, chain_id, hash, status, kind, environment, referral, counted, expectation)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false,$9)`,
+      [intent.id, intent.projectId, intent.chainId, intent.hash, intent.status, intent.kind, intent.environment, intent.referral, intent.expectation ? JSON.stringify(intent.expectation) : null],
     );
     return intent;
+  }
+
+  async intentByHash(chainId: string, hash: string): Promise<Intent | null> {
+    const result = await this.pool.query("SELECT * FROM velport_intents WHERE chain_id = $1 AND hash = $2", [chainId, hash]);
+    return result.rows[0] ? rowToIntent(result.rows[0]) : null;
+  }
+
+  async hashAlreadyCounted(chainId: string, hash: string, exceptId: string): Promise<boolean> {
+    const result = await this.pool.query(
+      "SELECT 1 FROM velport_intents WHERE chain_id = $1 AND hash = $2 AND counted = true AND id <> $3 LIMIT 1",
+      [chainId, hash, exceptId],
+    );
+    return Boolean(result.rows[0]);
+  }
+
+  async addNotification(input: { projectId: string; kind: string; body: string }): Promise<Notice> {
+    const notice: Notice = { ...input, id: nid("ntf"), at: new Date().toISOString(), delivered: false };
+    await this.pool.query(
+      "INSERT INTO velport_notifications (id, project_id, kind, body, at, delivered) VALUES ($1,$2,$3,$4,$5,false)",
+      [notice.id, notice.projectId, notice.kind, notice.body, notice.at],
+    );
+    return notice;
+  }
+
+  async listNotifications(projectId?: string): Promise<Notice[]> {
+    const result = projectId
+      ? await this.pool.query("SELECT * FROM velport_notifications WHERE project_id = $1 ORDER BY at DESC", [projectId])
+      : await this.pool.query("SELECT * FROM velport_notifications ORDER BY at DESC");
+    return result.rows.map(rowToNotice);
+  }
+
+  async listWebhooks(projectId: string): Promise<{ id: string; projectId: string; url: string }[]> {
+    const result = await this.pool.query("SELECT * FROM velport_webhooks WHERE project_id = $1", [projectId]);
+    return result.rows.map((row) => ({ id: String(row.id), projectId: String(row.project_id), url: String(row.url) }));
+  }
+
+  async markNotificationDelivered(id: string): Promise<void> {
+    await this.pool.query("UPDATE velport_notifications SET delivered = true WHERE id = $1", [id]);
   }
 
   async getIntent(id: string): Promise<Intent | null> {
@@ -341,6 +389,8 @@ function rowToProject(row: Record<string, unknown>): Project {
 }
 
 function rowToIntent(row: Record<string, unknown>): Intent {
+  const raw = row.expectation;
+  const expectation = raw && typeof raw === "object" ? raw as IntentExpectation : typeof raw === "string" ? JSON.parse(raw) as IntentExpectation : null;
   return {
     id: String(row.id),
     projectId: (row.project_id as string | null) ?? null,
@@ -351,6 +401,18 @@ function rowToIntent(row: Record<string, unknown>): Intent {
     environment: row.environment as Intent["environment"],
     referral: (row.referral as string | null) ?? null,
     counted: Boolean(row.counted),
+    expectation,
+  };
+}
+
+function rowToNotice(row: Record<string, unknown>): Notice {
+  return {
+    id: String(row.id),
+    projectId: String(row.project_id),
+    kind: String(row.kind),
+    body: String(row.body),
+    at: new Date(String(row.at)).toISOString(),
+    delivered: Boolean(row.delivered),
   };
 }
 

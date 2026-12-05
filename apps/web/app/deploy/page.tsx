@@ -88,18 +88,6 @@ export default function DeployPage() {
     await deployPackage(item);
   }
 
-  async function mintMore() {
-    try {
-      const caller = await accountAddress();
-      const hash = await send([
-        { type: "/vm.m_call", value: { caller, send: "", pkg_path: `gno.land/r/${DEPLOYER}/sampletoken`, func: "Mint", args: [caller, "499000"] } },
-      ], "VELPORT mint VPTS");
-      setLog(`Mint submitted.\nHash ${hash}\nThis raises the VPTS balance from 1000 to 500000 base units. The cap stays 1000000.`);
-    } catch (error) {
-      setLog(error instanceof Error ? error.message : "The mint was not submitted.");
-    }
-  }
-
   async function createPool() {
     if (!manifest) return;
     try {
@@ -166,7 +154,7 @@ export default function DeployPage() {
       <div className="actions">
         <button className="btn" type="button" onClick={() => void buyGns()}>1. Buy GNS with 30 GNOT</button>
       </div>
-      <p className="lede">The pool error means GnoSwap only accepts a token registered from its own realm. sampletoken.VPTS cannot be changed after deployment. Deploy the new vpts realm first. Its init registers the token. Then create the pool. Do not repeat the failed pool transaction before that.</p>
+      <p className="lede">Registered vpts, the 3000-fee pool, and the 0.4 GNOT position are already on Onyx. Repeating these buttons spends more testnet GNOT. Keep at least 100 GNOT unspent.</p>
       <div className="actions">
         <button className="btn" type="button" onClick={() => void deployRegistered()}>2. Deploy registered VPTS</button>
         <button className="btn" type="button" onClick={() => void createPool()}>3. Create the vpts/wugnot pool</button>

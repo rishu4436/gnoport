@@ -18,4 +18,4 @@ The application brand is VELPORT. That name does not use the "Gno" prefix. The G
 
 ## Not done
 
-No realm from this repository is deployed. No demo video has been recorded. No submission has been filed.
+Onyx realms from this repository are deployed. The hashes are in `docs/DEPLOYMENT.md`. No demo video has been recorded. No submission has been filed.

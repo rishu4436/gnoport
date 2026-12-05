@@ -1,21 +1,18 @@
 # Gap analysis
 
-Compared with the Milestone 3 directive on 2026-12-05.
+Compared with the public-testnet milestone on 2026-12-05.
 
 | Requirement | Status |
 | --- | --- |
-| Install gno, gnokey, gnodev, and Go | Done in WSL from the gno v1.8.1 source. CI builds the same toolchain. |
-| Native tests for registry, token, vesting, distribution, and campaign rules | Passing, including unauthorized edits, bad mints, invalid amounts, supply cap, overflow, duplicate claims, bad vesting inputs, and calling-realm identity. |
-| Local chain transactions and queried state | Done on gnodev. Restart of that process did not retain the packages. |
-| Onyx realm deployment and public tx hashes | Not done. Faucet captcha is still required. |
-| Postgres restart persistence and project isolation | Done with embedded PostgreSQL. Docker was not running. |
-| Router DrySwapRoute, wrapping, allowances, deadlines, slippage | Quote and message builders are implemented and unit tested. A live router quote is used for the single-hop path. |
-| Pool creation versus position mint | Separate builders, matched to live `vm/qfuncs` signatures. Not broadcast to Onyx. |
-| Genuine Adena signature | Not captured. Forged proofs are rejected. |
-| External-origin purchase | Parameter locking is tested. A browser on another origin has not completed a signed purchase. |
-| Bridge research without an invented Onyx bridge | Mainnet reads remain. Onyx bridge package is absent. No funded transfer. |
-| Jupiter for GNOT and BUBBLE | Called. Both mints are not tradable. Marked unavailable. |
-| Charts, discover imports, notifications, paid AI | Not added. No invented prices or candles. |
-| Public deployment | Not done. No credentials for a free host were available, and no paid resource was created. |
+| Native tests | Passing locally and in CI, including vpts registration. |
+| Onyx realm deployment and public tx hashes | Done for the seven packages, VPTS registration, pool creation, liquidity, and the CLI customer swap. Hashes are in `docs/DEPLOYMENT.md`. |
+| Pool creation versus position mint | Both included on Onyx. The position approves the pool realm. |
+| CLI purchase versus browser purchase | The customer swap was gnokey. It is not an external widget purchase. |
+| Intent confirmation | A successful hash is not enough. The body must match the saved calls, and the hash is counted once. |
+| Genuine Adena SignArbitrary | Not captured. Founder deployment transactions were Adena `DoContract` broadcasts. This session did not submit a new one. |
+| Charts | One real indexed VPTS/wugnot swap. No fiat price and no invented history. |
+| Discover, notifications | Live package list and in-app notices for matched purchases. Webhook signing waits on `WEBHOOK_SECRET`. |
+| Bridge and Jupiter | Unchanged. No funded transfer and no tradable Solana route. |
+| Public deployment | Not done. No database URL for the production API. No paid resource was created. |
 
 The operational list is `docs/IMPLEMENTATION_STATUS.md`.

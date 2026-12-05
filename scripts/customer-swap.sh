@@ -9,7 +9,8 @@ wugnot="gno.land/r/gnoland/wugnot.wugnot"
 route="$wugnot:$token:3000"
 deadline=$(($(date +%s) + 600))
 echo "deadline $deadline"
-printf '%s\n' testtest | gnokey maketx call \
+pass="${VELPORT_KEY_PASSPHRASE:?Set VELPORT_KEY_PASSPHRASE in the environment. Do not commit it.}"
+printf '%s\n' "$pass" | gnokey maketx call \
   -home "$home" -insecure-password-stdin -broadcast \
   -chainid onyx-1 -remote "$remote" \
   -gas-fee 300000ugnot -gas-wanted 140000000 \

@@ -24,7 +24,7 @@ interface BoundQuoteView {
 export function LockedPurchase({ widgetId }: { widgetId: string }) {
   const [widget, setWidget] = useState<WidgetView | null>(null);
   const [parentOrigin, setParentOrigin] = useState("");
-  const [amount, setAmount] = useState("1000000");
+  const [amount, setAmount] = useState("100000");
   const [result, setResult] = useState("The host page cannot choose the token, the recipient, or the minimum.");
 
   useEffect(() => {

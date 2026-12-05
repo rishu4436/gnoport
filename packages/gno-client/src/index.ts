@@ -1,2 +1,2 @@
-export { gnoEval, gnoStatus, parseQevalStrings, qevalFailed, readNetworkStatus, readTransaction } from "./rpc.js";
+export { gnoEval, gnoStatus, parseQevalStrings, qevalFailed, readNetworkStatus, readTransaction, readTransactionBody } from "./rpc.js";
 export type { EvalResult, StatusResult } from "./rpc.js";

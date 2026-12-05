@@ -11,7 +11,7 @@ rpc=127.0.0.1:26657
 chain=dev
 log=/tmp/velport-gnodev.log
 empty=/tmp/velport-empty
-pass=testtest
+pass="${VELPORT_KEY_PASSPHRASE:?Set VELPORT_KEY_PASSPHRASE in the environment. Do not commit it.}"
 
 if ! gnokey list --home "$keyhome" | grep -q "$addr"; then
   echo "disposable key $addr is not in $keyhome"

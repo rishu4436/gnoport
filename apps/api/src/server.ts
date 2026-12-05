@@ -1,13 +1,13 @@
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import { assistantReply, listTools, runReadOnlyTool } from "@velport/ai-tools";
-import { attributeTransaction } from "@velport/analytics-sdk";
+import { confirmIntent } from "@velport/analytics-sdk";
 import { quoteBridge } from "@velport/bridge-adapter";
-import { BRIDGE, EXECUTION_FEE_BPS, GNOSWAP, getNetwork, listNetworks } from "@velport/config";
+import { BRIDGE, EXECUTION_FEE_BPS, GNOSWAP, WUGNOT, getNetwork, listNetworks } from "@velport/config";
 import { executionDisabled, MemoryStore, type ProductStore, type Project } from "@velport/database";
-import { readNetworkStatus, readTransaction } from "@velport/gno-client";
+import { readNetworkStatus, readTransaction, readTransactionBody } from "@velport/gno-client";
 import { quoteExactInSingle, type QuoteRequest } from "@velport/gnoswap-adapter";
-import type { SwapQuote } from "@velport/transaction-engine";
+import { matchSavedIntent, type SwapQuote } from "@velport/transaction-engine";
 import { analyzeToken } from "@velport/risk-engine";
 import { composeSolanaToGno } from "@velport/routing-engine";
 import { generateGrc20, type TokenDraft } from "@velport/token-generator";
@@ -16,8 +16,11 @@ import { assertGnoAddress, assertAllocationsSumTo10000 } from "@velport/validati
 import { signInMessage } from "@velport/wallet-adapters";
 import Fastify, { type FastifyInstance } from "fastify";
 import { verifyAdenaProof } from "./adena-proof.js";
-import { deployManifest, ONYX_DEPLOYER, readOnyxAccount } from "./onyx-deploy.js";
+import { deployManifest, ONYX_DEPLOYER, readOnyxAccount, VPTS_TOKEN } from "./onyx-deploy.js";
 import { createWidgetQuote, prepareWidgetPurchase, type PurchaseClient } from "./purchase.js";
+import { readOnyxDeployments } from "./discover.js";
+import { loadTradeCandles } from "./market.js";
+import { deliverWebhooks } from "./notify.js";
 import { assertPublicWebhookUrl } from "./ssrf.js";
 
 export interface ApiOptions {
@@ -74,13 +77,29 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     const { id } = request.params as { id: string };
     const network = getNetwork(id);
     if (!network) return reply.code(404).send({ error: "Unknown network." });
+    const query = request.query as { tokenIn?: string; tokenOut?: string };
+    const tokenIn = query.tokenIn || WUGNOT.tokenKey;
+    const tokenOut = query.tokenOut || (id === "onyx-1" ? VPTS_TOKEN : "");
+    if (!tokenOut) {
+      return { chainId: network.chainId, candles: [], available: false, partial: false, source: network.indexer, reason: "Name tokenIn and tokenOut. No default pair is configured for this network." };
+    }
+    const series = await loadTradeCandles({ chainId: id, tokenIn, tokenOut });
+    return { chainId: network.chainId, tokenIn, tokenOut, ...series };
+  });
+
+  app.get("/v1/discover", async () => {
+    const projects = await store.listPublicProjects();
+    const deployments = await readOnyxDeployments();
     return {
-      chainId: network.chainId,
-      candles: [],
-      available: false,
-      source: network.indexer,
-      reason: "No trade index has been mapped to OHLC. An empty list is the absence of candles, not a flat price.",
+      projects,
+      deployments,
+      note: "Live means a public qeval reached the package. It is not a volume, holder, or price ranking.",
     };
+  });
+
+  app.get("/v1/notifications", async (request) => {
+    const projectId = (request.query as { projectId?: string }).projectId;
+    return { notifications: await store.listNotifications(projectId) };
   });
 
   app.get("/v1/networks/:id/status", async (request, reply) => {
@@ -365,6 +384,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       kind: body.kind,
       environment: network.environment === "mainnet" ? "mainnet" : network.environment === "testnet" ? "testnet" : "local",
       referral: null,
+      expectation: null,
     });
     return { intent, note: "Preparation does not sign or broadcast." };
   });
@@ -376,25 +396,39 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     const network = getNetwork(intent.chainId);
     if (!network || network.rpc.length === 0) return reply.code(409).send({ error: "This chain has no RPC configured." });
     const chainStatus = await readTransaction(network.rpc[0]!, intent.hash);
-    if (chainStatus === "confirmed") intent.status = "confirmed";
-    else if (chainStatus === "failed") intent.status = "failed";
-    else if (chainStatus === "submitted") intent.status = "submitted";
-    if (chainStatus === "confirmed" && intent.projectId && !intent.counted) {
-      const decision = attributeTransaction({
-        projectId: intent.projectId,
-        intentProjectId: intent.projectId,
+    const bodyBytes = intent.expectation ? await readTransactionBody(network.rpc[0]!, intent.hash) : null;
+    const match = matchSavedIntent(intent.expectation, bodyBytes);
+    const duplicate = await store.hashAlreadyCounted(intent.chainId, intent.hash, intent.id);
+    const decision = confirmIntent({
+      chainStatus,
+      matched: match.matched,
+      duplicate,
+      attribution: {
+        projectId: intent.projectId ?? "",
+        intentProjectId: intent.projectId ?? "",
         transactionHash: intent.hash,
         chainId: intent.chainId,
-        confirmed: true,
+        confirmed: chainStatus === "confirmed",
         environment: intent.environment,
         referralMatched: Boolean(intent.referral),
         alreadyCounted: intent.counted,
         internalTest: intent.environment === "local",
+      },
+    });
+    intent.status = decision.status === "unknown" ? intent.status : decision.status;
+    if (decision.count && intent.projectId) {
+      intent.counted = true;
+      const notice = await store.addNotification({
+        projectId: intent.projectId,
+        kind: "purchase_confirmed",
+        body: JSON.stringify({ hash: intent.hash, chainId: intent.chainId, kind: intent.kind, reason: decision.reason }),
       });
-      if (decision.countAsAdoption) intent.counted = true;
+      const hooks = await store.listWebhooks(intent.projectId);
+      const delivery = await deliverWebhooks({ secret: process.env.WEBHOOK_SECRET, hooks, body: notice.body });
+      if (delivery.delivered > 0) await store.markNotificationDelivered(notice.id);
     }
     await store.saveIntent(intent);
-    return { intent, chainStatus };
+    return { intent, chainStatus, matched: match.matched, matchReason: match.matched ? match.reason : decision.reason };
   });
 
   app.post("/v1/transactions/:id/hash", async (request, reply) => {
@@ -408,6 +442,12 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     if (intent.hash && body.hash && intent.hash !== body.hash) {
       return reply.code(409).send({ error: "This intent already has a different hash. It will not be replaced." });
     }
+    if (body.hash) {
+      const owner = await store.intentByHash(intent.chainId, body.hash);
+      if (owner && owner.id !== intent.id) {
+        return reply.code(409).send({ error: "This transaction hash is already stored on another intent." });
+      }
+    }
     intent.hash = body.hash ?? intent.hash;
     if (intent.status !== "confirmed" && intent.status !== "failed") intent.status = "submitted";
     if (body.hash) await store.consumeQuoteForIntent(intent.id);
@@ -416,7 +456,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       intent,
       attribution: null,
       ignoredClientConfirmation: Boolean(body.confirmed),
-      note: "Submission records the hash only. Confirmation is POST /v1/transactions/:id/refresh, which reads tx_result.code from the chain.",
+      note: "Submission records the hash only. Confirmation reads the chain result and requires the transaction body to match the saved calls.",
     };
   });
 

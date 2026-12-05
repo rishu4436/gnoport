@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { confirmIntent } from "@velport/analytics-sdk";
+import { matchSavedIntent } from "@velport/transaction-engine";
+import { candleFromRow, outputPerToken, parseSwapAmounts } from "../apps/api/src/market.js";
+
+const caller = "g1e7539ukyrlqs955v7e4u7wg3tj6whkwarwvdex";
+const swap = {
+  caller,
+  calls: [{
+    pkgPath: "gno.land/r/gnoswap/router",
+    func: "ExactInSingleSwapRoute",
+    args: ["gno.land/r/gnoland/wugnot.wugnot", "gno.land/r/g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54/vpts.VPTS", "200000", "route", "186400", "0", "1796462239", ""],
+    send: "",
+  }],
+};
+
+function frame(parts: string[]): Uint8Array {
+  return Buffer.from(parts.join("\0"), "utf8");
+}
+
+describe("saved intent matching", () => {
+  it("accepts the saved caller, call, and arguments in order", () => {
+    const bytes = frame([caller, "gno.land/r/gnoswap/router", "ExactInSingleSwapRoute", ...swap.calls[0]!.args.filter(Boolean)]);
+    expect(matchSavedIntent(swap, bytes).matched).toBe(true);
+  });
+
+  it("rejects a successful body that uses a different amount", () => {
+    const bytes = frame([caller, "gno.land/r/gnoswap/router", "ExactInSingleSwapRoute", "gno.land/r/gnoland/wugnot.wugnot", "gno.land/r/g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54/vpts.VPTS", "1", "route", "186400", "0", "1796462239"]);
+    expect(matchSavedIntent(swap, bytes).matched).toBe(false);
+  });
+
+  it("does not confirm a hash when the intent saved no calls", () => {
+    const decision = confirmIntent({
+      chainStatus: "confirmed",
+      matched: false,
+      duplicate: false,
+      attribution: {
+        projectId: "prj",
+        intentProjectId: "prj",
+        transactionHash: "ab".repeat(32),
+        chainId: "onyx-1",
+        confirmed: true,
+        environment: "testnet",
+        referralMatched: false,
+        alreadyCounted: false,
+        internalTest: false,
+      },
+    });
+    expect(decision).toMatchObject({ status: "submitted", count: false });
+  });
+
+  it("counts one matched testnet purchase and refuses the duplicate", () => {
+    const attribution = {
+      projectId: "prj",
+      intentProjectId: "prj",
+      transactionHash: "ab".repeat(32),
+      chainId: "onyx-1",
+      confirmed: true,
+      environment: "testnet" as const,
+      referralMatched: false,
+      alreadyCounted: false,
+      internalTest: false,
+    };
+    expect(confirmIntent({ chainStatus: "confirmed", matched: true, duplicate: false, attribution }).count).toBe(true);
+    expect(confirmIntent({ chainStatus: "confirmed", matched: true, duplicate: true, attribution }).count).toBe(false);
+  });
+});
+
+describe("indexed candles", () => {
+  it("reads the router result strings and does not invent a ratio", () => {
+    expect(parseSwapAmounts('("200000" string)\n("196211" string)\n')).toEqual({ amountIn: "200000", amountOut: "196211" });
+    expect(outputPerToken("200000", "196211")).toBe("981055");
+    const candle = candleFromRow({
+      hash: Buffer.from("f166ac74a096a3a24fb1dfb58eb874bb81e09c8601cb20abbcd355e54e28d4f7", "hex").toString("base64"),
+      block_height: 1639426,
+      messages: [{ value: { func: "ExactInSingleSwapRoute", args: ["gno.land/r/gnoland/wugnot.wugnot", "gno.land/r/g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54/vpts.VPTS"] } }],
+      response: { data: '("200000" string)\n("196211" string)\n', error: "" },
+    }, "gno.land/r/gnoland/wugnot.wugnot", "gno.land/r/g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54/vpts.VPTS");
+    expect(candle).toMatchObject({ blockHeight: 1639426, hash: "f166ac74a096a3a24fb1dfb58eb874bb81e09c8601cb20abbcd355e54e28d4f7", amountOut: "196211" });
+  });
+});

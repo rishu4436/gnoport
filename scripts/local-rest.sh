@@ -4,7 +4,7 @@ export PATH="$HOME/go/bin:$PATH"
 addr=g1ujz6dlefcntgt9r8hp98676tgk6894n9z3sf5p
 keyhome="$HOME/.velport-keys"
 rpc=127.0.0.1:26657
-pass=testtest
+pass="${VELPORT_KEY_PASSPHRASE:?Set VELPORT_KEY_PASSPHRASE in the environment. Do not commit it.}"
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 base="gno.land/r/$addr"
 

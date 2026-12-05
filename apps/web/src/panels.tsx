@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./client";
 
 const WUGNOT = "gno.land/r/gnoland/wugnot.wugnot";
@@ -13,6 +13,17 @@ export function TradePanel() {
   const [fee, setFee] = useState("3000");
   const [result, setResult] = useState<string>("Request a quote. Nothing here is simulated locally.");
   const [executable, setExecutable] = useState(false);
+  const [candles, setCandles] = useState<{ blockHeight: number; outputPerToken: string; amountIn: string; amountOut: string }[]>([]);
+  const [chartNote, setChartNote] = useState("Loading indexed swaps.");
+
+  useEffect(() => {
+    void api<{ candles: { blockHeight: number; outputPerToken: string; amountIn: string; amountOut: string }[]; reason: string; available: boolean }>("/v1/markets/onyx-1/candles")
+      .then((body) => {
+        setCandles(body.candles);
+        setChartNote(body.reason);
+      })
+      .catch((error: unknown) => setChartNote(error instanceof Error ? error.message : "Candle request failed."));
+  }, []);
 
   async function quote() {
     setExecutable(false);
@@ -44,6 +55,17 @@ export function TradePanel() {
         <button className="btn-ghost" type="button" disabled={!executable}>Review in wallet</button>
       </div>
       <pre className="num" style={{ whiteSpace: "pre-wrap" }}>{result}</pre>
+      <p className="lede" style={{ fontSize: 14 }}>VPTS/wugnot indexed swaps. {chartNote}</p>
+      {candles.length > 0 ? (
+        <svg viewBox="0 0 320 80" role="img" aria-label="Indexed swap output per token" style={{ width: "100%", height: 80, background: "#10151c" }}>
+          {candles.map((candle, index) => {
+            const max = Math.max(...candles.map((item) => Number(item.outputPerToken)));
+            const height = max > 0 ? (Number(candle.outputPerToken) / max) * 70 : 0;
+            const slot = 320 / candles.length;
+            return <rect key={candle.blockHeight} x={index * slot + 2} y={76 - height} width={Math.max(slot - 4, 2)} height={height} fill="#39E8B4" />;
+          })}
+        </svg>
+      ) : null}
       {!executable ? <p className="warning">Wallet review stays disabled until the quote is executable.</p> : <p className="ok">Quote can be prepared. This button does not broadcast by itself.</p>}
     </section>
   );
@@ -76,6 +98,44 @@ export function BridgePanel() {
       </div>
       <div className="actions"><button className="btn" type="button" onClick={() => void quote()}>Check route</button></div>
       <pre style={{ whiteSpace: "pre-wrap" }}>{result}</pre>
+    </section>
+  );
+}
+
+export function DiscoverPanel() {
+  const [body, setBody] = useState("Loading public projects and live packages.");
+  useEffect(() => {
+    void api<{ projects: { name: string; slug: string; chainId: string }[]; deployments: { path: string; live: boolean }[]; note: string }>("/v1/discover")
+      .then((result) => {
+        const projects = result.projects.map((project) => `${project.name} (${project.slug}, ${project.chainId})`).join("\n") || "No public projects in this API process.";
+        const deployments = result.deployments.map((item) => `${item.live ? "live" : "unreachable"} ${item.path}`).join("\n");
+        setBody(`${result.note}\n\n${projects}\n\n${deployments}`);
+      })
+      .catch((error: unknown) => setBody(error instanceof Error ? error.message : "Discover failed."));
+  }, []);
+  return (
+    <section className="panel">
+      <h2 style={{ marginTop: 0 }}>Discover</h2>
+      <pre style={{ whiteSpace: "pre-wrap" }}>{body}</pre>
+    </section>
+  );
+}
+
+export function ActivityPanel() {
+  const [body, setBody] = useState("Loading notifications.");
+  useEffect(() => {
+    void api<{ notifications: { id: string; kind: string; body: string; delivered: boolean }[] }>("/v1/notifications")
+      .then((result) => {
+        setBody(result.notifications.length === 0
+          ? "No notifications. A confirmed purchase is recorded only after the chain transaction matches the saved calls."
+          : result.notifications.map((item) => `${item.kind} delivered=${item.delivered}\n${item.body}`).join("\n\n"));
+      })
+      .catch((error: unknown) => setBody(error instanceof Error ? error.message : "Notification request failed."));
+  }, []);
+  return (
+    <section className="panel">
+      <h2 style={{ marginTop: 0 }}>Activity</h2>
+      <pre style={{ whiteSpace: "pre-wrap" }}>{body}</pre>
     </section>
   );
 }

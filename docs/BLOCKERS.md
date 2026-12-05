@@ -2,12 +2,11 @@
 
 | Blocker | What is true | What resolves it |
 | --- | --- | --- |
-| Onyx balance | On 2026-12-05, after the faucet request, `auth/accounts/g1ujz6dlefcntgt9r8hp98676tgk6894n9z3sf5p` returned `null` and `bank/balances` was empty at chain height about 1638496. `gns.BalanceOf` for that address was `(0 int64)`. No package was broadcast. | Request funds again for that exact address at https://onyx.testnets.gno.land/faucet or https://faucet.onyx.testnets.gno.land, then ask for a new balance check before any `addpkg`. |
-| Adena extension | This environment has no Adena browser. CosmJS rejects forged proofs. A real `SignArbitrary` or `DoContract` result has not been accepted. | Open the VELPORT `/sign` page in a browser with Adena and approve or reject the review. Do not send a seed phrase. |
-| External purchase | The widget locks tokens on the server and opens a VELPORT window. No second wallet has received a token. | After the faucet and Adena steps, repeat the founder and customer flow on two origins. |
-| Local chain restart | Included transactions were queried successfully. Killing gnodev and starting it again returned `InvalidPkgPathError` for those packages. | Treat local execution as process-lifetime evidence. Public persistence is the Onyx deployment. |
-| Onyx bridge | `hlgnot` is not on Onyx. No replacement bridge was deployed. | Keep bridge reads on gnoland-1. Do not spend mainnet funds without an explicit decision. |
-| Jupiter | `lite-api.jup.ag` returned HTTP 400 `TOKEN_NOT_TRADABLE` for GNOT `8wNfCVebn4rB5WDLQNnzpnSiY9v9FrG14rLXzETMAxn3` and BUBBLE `CDrJ7eYvB5tsd82vxE3J6YnMyS3WoEtkQHeVXZyvw6a2`. | Leave the Solana swap step unavailable until a quote returns an output amount. |
-| Public hosting | No Vercel, Railway, or Render token is configured for this project. | Connect an already authorized free project, or approve a host. Do not create a paid resource by default. |
-| GnoSwap launchpad | `CreateProject` is administrator or governance only. | Do not call it from a founder wallet. Pool creation uses `CreatePool` and liquidity uses `position.Mint`. |
-| GetDecimals | Not declared on the live wugnot or GNS realms. | Keep displaying base units for those tokens. |
+| Adena SignArbitrary | CosmJS rejects a forged proof. No genuine Adena signature has been submitted to `POST /v1/auth/verify`. | Open `/connect` in a browser with Adena on Onyx and approve the proof. Do not send a seed phrase. |
+| External widget purchase | The CLI customer swap is real and is not this test. The embed has no committed widget id. No browser completed Review purchase and Sign in Adena. | Create a project and widget, set `VELPORT_PROJECT_ID` and `VELPORT_WIDGET_ID`, open the embed on another origin, and sign 100000 base units. 1000000 base units does not fill this pool. |
+| Founder reserve | On 2026-12-05 the founder account held `245470864ugnot`, sequence 13. The 100 GNOT reserve is intact. | Re-read the account before another broadcast. |
+| Onyx bridge | `hlgnot` is not on Onyx. | Keep bridge reads on gnoland-1. Do not spend mainnet funds. |
+| Jupiter | The verified GNOT and BUBBLE mints are not tradable against USDC or SOL. | Leave the Solana swap step unavailable. |
+| Public hosting | Vercel CLI is logged in as rishu4436. No `DATABASE_URL` is available for a public API, and production refuses `VELPORT_STORE=memory`. No paid database was created. | Connect an existing Postgres URL, then deploy the API, worker, web, and embed. |
+| Mainnet execution | Feature flag stays off. | Do not enable it from this testnet evidence. |
+| GnoSwap launchpad | `CreateProject` is administrator or governance only. | Pool creation stays on `CreatePool` and `position.Mint`. |

@@ -1,26 +1,25 @@
 # Implementation status
 
-Updated 2026-12-05 after native tests, a local chain run, and the locked widget purchase path.
+Updated 2026-12-05 after the Onyx reads and the confirmation fix.
 
 | Area | Status |
 | --- | --- |
 | Public brand | VELPORT. Repository name unchanged. |
-| Toolchain | Source-built gno v1.8.1, gnokey, and gnodev with Go 1.26.11. The official linux prebuilt binary looks for stdlibs under `/__w/gno/gno` and is not used. CI builds `gno` from the v1.8.1 tag. |
-| Native packages | `gno test` passed for the registry, campaign, receipts, sample token, vesting math, and distribution rules. |
-| Local chain | Packages were added on gnodev chain `dev` and calls were queried back. A later process restart did not keep those packages. |
-| Onyx deployment | Not done. The package paths use disposable address `g1ujz6dlefcntgt9r8hp98676tgk6894n9z3sf5p`. The faucet requires a human hCaptcha. |
-| GnoSwap quote | Single-hop quotes use live `router.DrySwapRoute`. Pool `DrySwap` is only a fee comparison. |
-| Multi-hop simulation | A live Onyx round trip WUGNOT to GNS to WUGNOT returned a positive router amount. VELPORT refuses to prepare a purchase that starts and ends on the same token. |
-| Pool creation and liquidity | Message builders follow the live `CreatePool` and `position.Mint` signatures. They are separate calls. `launchpad.CreateProject` is refused because it is administrator or governance only. |
-| Decimals | `GetDecimals` is not declared on wugnot or GNS. Amounts stay in base units. Native ugnot is 6 decimals by the network definition. |
-| Widget purchase | The API stores the widget tokens and rejects host overrides of token, amount, minimum, fee, route, and recipient. Signing is a VELPORT popup. No Adena extension was present, so no wallet signed a purchase. |
-| Postgres | Embedded PostgreSQL 17.5 kept project, widget, link, and analytics rows after the pool closed and a new connection opened. Production still refuses memory mode. |
-| Sign-in proof | CosmJS rejects a forged proof. A genuine Adena signature has not been captured. |
-| Jupiter | Live quote API returned `TOKEN_NOT_TRADABLE` for the verified GNOT and BUBBLE mints in both directions against USDC and SOL. No executable Solana route is available. |
-| Bridge | Mainnet fee, minimum, maximum, and domain still read. Onyx package is absent. Execution stays off. No funded bridge transfer was made. |
-| Public hosting | Not deployed. No paid resource was created. |
+| Toolchain | Source-built gno v1.8.1. CI builds that tag. Local `sh scripts/ci-gno.sh` passed, including `vpts`. |
+| Onyx packages | Live qeval for vpts, portregistry, portcampaign, portreceipts, sampletoken, vesting_math, and distribution. Signer `g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54`. |
+| VPTS token | `gno.land/r/g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54/vpts.VPTS` is registered. Decimals 6. Supply 10000000 base units. Deployment hash `84d0932eda7b6edfcb6000dfb333878206ac50f02a8269dcc8af74f46efb6107`. |
+| Pool and liquidity | CreatePool hash `4b0be134f2b0c9066b9710940f8cec63e937675d16a8403947fd139665372cc5`. Position mint hash `5301bf32b2ed9665490395165f1ad10aa4b75c1fadecc6aa2fc1019518b571ae`. Both are founder Adena broadcasts. |
+| Customer purchase | CLI gnokey, not the widget. Hash `f166ac74a096a3a24fb1dfb58eb874bb81e09c8601cb20abbcd355e54e28d4f7`. 200000 wugnot in, 196211 VPTS out. |
+| Charts | One indexed VPTS/wugnot swap, the CLI purchase above. The ratio is 981055 output base units per 1,000,000 input base units. No fiat price. |
+| Discover and notifications | Discover lists API projects and live package qeval. A notification is stored when a matched purchase is counted. Webhook delivery is signed only when `WEBHOOK_SECRET` is set. |
+| Widget | Parameter locking remains. The embed reads environment ids. No browser on another origin has completed a signed purchase. |
+| Sign-in | CosmJS rejects a forged proof. A genuine Adena `SignArbitrary` proof has not been submitted. |
+| Confirmation | A hash is counted only when the chain result succeeds and the body matches the saved caller, calls, arguments, and amounts. The same hash cannot be counted twice. |
+| Mainnet | Execution stays off. |
+| Bridge and Jupiter | Unchanged. Onyx has no `hlgnot`. Jupiter still has no tradable route for the verified mints. No mainnet spend. |
+| Public hosting | Not deployed. The logged-in Vercel account was not given a database URL, and production refuses the memory store. |
 | Dependency audit | `npm audit` reports 0 vulnerabilities. |
 
 ## Acceptance scenario
 
-The founder-to-customer purchase is not finished. The locked quote, the popup review page, and the local realm calls exist. A second wallet has not signed an Onyx swap, and the external site has not completed a real token purchase.
+The founder Adena wallet deployed the packages, created the pool, and added liquidity. A second, local key bought VPTS on Onyx. That buy was not signed in the embed or in Adena. The external widget purchase and a genuine `SignArbitrary` session are still open.

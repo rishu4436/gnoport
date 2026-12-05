@@ -68,6 +68,27 @@ export interface MagicLink {
   visits: number;
 }
 
+export interface IntentCall {
+  pkgPath: string;
+  func: string;
+  args: string[];
+  send: string;
+}
+
+export interface IntentExpectation {
+  caller: string;
+  calls: IntentCall[];
+}
+
+export interface Notice {
+  id: string;
+  projectId: string;
+  kind: string;
+  body: string;
+  at: string;
+  delivered: boolean;
+}
+
 export interface Intent {
   id: string;
   projectId: string | null;
@@ -78,6 +99,7 @@ export interface Intent {
   environment: "local" | "demo" | "testnet" | "mainnet";
   referral: string | null;
   counted: boolean;
+  expectation: IntentExpectation | null;
 }
 
 export interface Session {
@@ -112,6 +134,7 @@ export class MemoryStore {
   readonly events: { id: string; projectId: string; kind: string; at: string }[] = [];
   readonly apiKeys = new Map<string, { projectId: string; hash: string }>();
   readonly webhooks: { id: string; projectId: string; url: string }[] = [];
+  readonly notices: Notice[] = [];
 
   createProject(input: Omit<Project, "id" | "createdAt" | "verification"> & { verification?: Verification }): Project {
     if ([...this.projects.values()].some((project) => project.slug === input.slug)) {
@@ -179,12 +202,39 @@ export class MemoryStore {
 
   recordIntent(input: Omit<Intent, "id" | "counted">): Intent {
     if (input.hash) {
-      const duplicate = [...this.intents.values()].find((item) => item.chainId === input.chainId && item.hash === input.hash);
+      const duplicate = this.intentByHash(input.chainId, input.hash);
       if (duplicate) return duplicate;
     }
-    const intent: Intent = { ...input, id: id("int"), counted: false };
+    const intent: Intent = { ...input, id: id("int"), counted: false, expectation: input.expectation ?? null };
     this.intents.set(intent.id, intent);
     return intent;
+  }
+
+  intentByHash(chainId: string, hash: string): Intent | null {
+    return [...this.intents.values()].find((item) => item.chainId === chainId && item.hash === hash) ?? null;
+  }
+
+  hashAlreadyCounted(chainId: string, hash: string, exceptId: string): boolean {
+    return [...this.intents.values()].some((item) => item.id !== exceptId && item.chainId === chainId && item.hash === hash && item.counted);
+  }
+
+  addNotification(input: { projectId: string; kind: string; body: string }): Notice {
+    const notice: Notice = { ...input, id: id("ntf"), at: new Date().toISOString(), delivered: false };
+    this.notices.push(notice);
+    return notice;
+  }
+
+  listNotifications(projectId?: string): Notice[] {
+    return this.notices.filter((notice) => !projectId || notice.projectId === projectId);
+  }
+
+  listWebhooks(projectId: string): { id: string; projectId: string; url: string }[] {
+    return this.webhooks.filter((hook) => hook.projectId === projectId);
+  }
+
+  markNotificationDelivered(id: string): void {
+    const notice = this.notices.find((item) => item.id === id);
+    if (notice) notice.delivered = true;
   }
 
   issueChallenge(input: Omit<Challenge, "nonce" | "used">): Challenge {

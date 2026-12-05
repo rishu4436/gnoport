@@ -37,6 +37,22 @@ export function attributeTransaction(input: AttributionInput): AttributionDecisi
   return { kind: "inferred", countAsAdoption: true, reason: "The hash was confirmed, but the link is inferred from a preceding intent rather than an on-chain referral." };
 }
 
+export function confirmIntent(input: {
+  chainStatus: "submitted" | "confirmed" | "failed" | "unknown";
+  matched: boolean;
+  duplicate: boolean;
+  attribution: AttributionInput;
+}): { status: "submitted" | "confirmed" | "failed" | "unknown"; count: boolean; reason: string } {
+  if (input.chainStatus === "failed") return { status: "failed", count: false, reason: "The chain reports this transaction as failed." };
+  if (input.chainStatus !== "confirmed") return { status: input.chainStatus, count: false, reason: "The chain has not confirmed this hash." };
+  if (!input.matched) return { status: "submitted", count: false, reason: "The hash succeeded, but it does not match the saved intent." };
+  if (input.duplicate || input.attribution.alreadyCounted) {
+    return { status: "confirmed", count: false, reason: "This transaction hash was already counted on this chain." };
+  }
+  const decision = attributeTransaction(input.attribution);
+  return { status: "confirmed", count: decision.countAsAdoption, reason: decision.reason };
+}
+
 export function uniqueAddresses(addresses: readonly string[]): number {
   return new Set(addresses.map((item) => item.trim())).size;
 }

@@ -89,6 +89,16 @@ export async function readTransaction(rpc: string, hash: string, fetchImpl: type
   return "unknown";
 }
 
+export async function readTransactionBody(rpc: string, hash: string, fetchImpl: typeof fetch = fetch): Promise<Uint8Array | null> {
+  const bare = hash.startsWith("0x") ? hash.slice(2) : hash;
+  if (!/^[0-9a-fA-F]{64}$/.test(bare)) return null;
+  const response = await fetchImpl(`${rpc.replace(/\/$/, "")}/tx?hash=0x${bare}`);
+  if (!response.ok) return null;
+  const body = (await response.json()) as { result?: { tx?: string } };
+  if (!body.result?.tx) return null;
+  return Buffer.from(body.result.tx, "base64");
+}
+
 export async function readNetworkStatus(networkId: string, fetchImpl: typeof fetch = fetch): Promise<StatusResult> {
   const network = getNetwork(networkId);
   if (!network || network.rpc.length === 0) throw new Error(`No RPC configured for ${networkId}.`);

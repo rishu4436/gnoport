@@ -24,6 +24,7 @@ The published linux prebuilt gno binary expects stdlibs at `/__w/gno/gno/gnovm/s
 | portcampaign | TestOwnerUpdatesCommitment, TestShortCommitment, TestStrangerCannotUpdate passed |
 | portreceipts | TestRecordOnce, TestDuplicateReceipt, TestEmptyReceipt passed |
 | sampletoken | TestMetadataAndSupply, TestUnauthorizedMint, TestInvalidTransfer, TestExcessTransfer, TestSupplyCap, TestSupplyOverflow passed |
+| vpts | TestRegisteredSupply passed |
 
 ## Local gnodev
 
@@ -65,15 +66,20 @@ Docker Desktop was not running. This was a new connection to the same cluster, n
 
 | Command | Result |
 | --- | --- |
-| `npm test` | 33 passed, 7 files |
+| `npm test` | 42 passed, 10 files |
 | `npm run typecheck` | Passed |
-| `npm run lint` | Passed |
+| `npm run lint` | Passed. The earlier GitHub run 47504064810 failed on an unused `mintMore` in the deploy page. That function is removed. |
 | `npm audit` | 0 vulnerabilities |
 | `npm run build:api` | Passed |
-| `npm run build:web` | Passed. The `/sign` route is in the build |
+| `npm run build:web` | Passed. `/sign`, `/connect`, `/deploy`, and `/discover` are in the build |
+| `sh scripts/ci-gno.sh` | Passed for registry, vesting, distribution, campaign, receipts, sampletoken, and vpts |
 
 Live reads in that test run: Onyx chain id `onyx-1`, a WUGNOT/GNS 3000 router quote, mainnet bridge fee `5000000`, Onyx bridge package absent, a two-hop router simulation with a non-executable same-token result, and `GetDecimals` undeclared on wugnot and GNS.
 
 Jupiter `https://lite-api.jup.ag/swap/v1/quote` returned HTTP 400 `TOKEN_NOT_TRADABLE` for USDC and SOL against both verified mints, in both directions.
 
-No Adena extension test and no Onyx broadcast were run.
+## Onyx evidence re-read with these tests
+
+The customer account at height 1639415 held 12000000 ugnot. After the gnokey swap at height 1639426 it held 10051700 ugnot. The indexed swap result is 200000 in and 196211 out. `GET /v1/markets/onyx-1/candles` returns that one candle and no fiat price.
+
+No Adena `SignArbitrary` proof was submitted. No browser completed the embed purchase. The CLI swap is not that test.

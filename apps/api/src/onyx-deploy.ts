@@ -4,8 +4,12 @@ import { fileURLToPath } from "node:url";
 import { GNOSWAP, WUGNOT } from "@velport/config";
 
 export const ONYX_DEPLOYER = "g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54";
+export const ONYX_CUSTOMER = "g1e7539ukyrlqs955v7e4u7wg3tj6whkwarwvdex";
 export const ONYX_RPC = "https://rpc.onyx.testnets.gno.land:443";
 export const RESERVE_UGNOT = "100000000";
+export const VPTS_TOKEN = `gno.land/r/${ONYX_DEPLOYER}/vpts.VPTS`;
+/** First block after CreatePool. Candle reads start here and page forward. */
+export const VPTS_POOL_HEIGHT = 1639153;
 /** 30 GNOT. Live DrySwapRoute on 2026-12-05 returned 128063199 GNS base units, above the 100000000 pool fee. */
 export const GNS_SWAP_IN = "30000000";
 export const GNS_SWAP_MIN_OUT = "120000000";

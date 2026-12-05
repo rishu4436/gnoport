@@ -188,7 +188,16 @@ export async function prepareWidgetPurchase(input: {
       status: "awaiting_signature",
       kind: "widget_purchase",
       environment: network.environment === "mainnet" ? "mainnet" : network.environment === "testnet" ? "testnet" : "local",
-      referral: bound.widgetId,
+      referral: null,
+      expectation: {
+        caller,
+        calls: messages.map((message) => ({
+          pkgPath: message.value.pkg_path,
+          func: message.value.func,
+          args: [...message.value.args],
+          send: message.value.send,
+        })),
+      },
     });
     intentId = intent.id;
     bound.intentId = intentId;
