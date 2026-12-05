@@ -1,0 +1,4 @@
+module = "gno.land/r/DEPLOYER/portcampaign"
+
+[pkg]
+  name = "portcampaign"

@@ -1,0 +1,13 @@
+{
+  "name": "@gnoport/gnoswap-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@gnoport/config": "0.1.0",
+    "@gnoport/gno-client": "0.1.0",
+    "@gnoport/transaction-engine": "0.1.0",
+    "@gnoport/validation": "0.1.0"
+  }
+}

@@ -1,0 +1,78 @@
+import { getNetwork } from "@gnoport/config";
+
+export interface EvalResult {
+  readonly ok: boolean;
+  readonly data: string;
+  readonly log: string;
+  readonly height: string | null;
+}
+
+export interface StatusResult {
+  readonly chainId: string;
+  readonly height: string;
+  readonly catchingUp: boolean;
+}
+
+interface AbciResponse {
+  result?: {
+    response?: {
+      ResponseBase?: {
+        Error?: { value?: string } | null;
+        Data?: string | null;
+        Log?: string;
+      };
+      Height?: string;
+    };
+  };
+}
+
+export async function gnoEval(rpc: string, expression: string, fetchImpl: typeof fetch = fetch): Promise<EvalResult> {
+  const data = Buffer.from(expression, "utf8").toString("hex");
+  const url = `${rpc.replace(/\/$/, "")}/abci_query?path=%22vm/qeval%22&data=0x${data}`;
+  const response = await fetchImpl(url);
+  if (!response.ok) {
+    return { ok: false, data: "", log: `RPC HTTP ${response.status}`, height: null };
+  }
+  const body = (await response.json()) as AbciResponse;
+  const base = body.result?.response?.ResponseBase;
+  const decoded = base?.Data ? Buffer.from(base.Data, "base64").toString("utf8") : "";
+  const errorValue = base?.Error?.value ?? "";
+  const log = base?.Log ?? "";
+  const failed = Boolean(errorValue) || log.includes("Error =");
+  return {
+    ok: !failed && decoded.length > 0,
+    data: decoded,
+    log: errorValue || log,
+    height: body.result?.response?.Height ?? null,
+  };
+}
+
+export function parseQevalStrings(data: string): string[] {
+  return [...data.matchAll(/\("([^"]*)" string\)/g)].map((match) => match[1] ?? "");
+}
+
+export function qevalFailed(data: string): boolean {
+  return data.includes("errMsg") || data.includes("[GNOSWAP-");
+}
+
+export async function gnoStatus(rpc: string, fetchImpl: typeof fetch = fetch): Promise<StatusResult> {
+  const response = await fetchImpl(`${rpc.replace(/\/$/, "")}/status`);
+  if (!response.ok) throw new Error(`Status request failed with HTTP ${response.status}.`);
+  const body = (await response.json()) as {
+    result?: { node_info?: { network?: string }; sync_info?: { latest_block_height?: string; catching_up?: boolean } };
+  };
+  const chainId = body.result?.node_info?.network;
+  const height = body.result?.sync_info?.latest_block_height;
+  if (!chainId || !height) throw new Error("Status response did not include a chain id and height.");
+  return { chainId, height, catchingUp: Boolean(body.result?.sync_info?.catching_up) };
+}
+
+export async function readNetworkStatus(networkId: string, fetchImpl: typeof fetch = fetch): Promise<StatusResult> {
+  const network = getNetwork(networkId);
+  if (!network || network.rpc.length === 0) throw new Error(`No RPC configured for ${networkId}.`);
+  const status = await gnoStatus(network.rpc[0]!, fetchImpl);
+  if (status.chainId !== network.chainId) {
+    throw new Error(`RPC ${network.rpc[0]} reported ${status.chainId}, not ${network.chainId}.`);
+  }
+  return status;
+}

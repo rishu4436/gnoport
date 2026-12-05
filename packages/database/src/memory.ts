@@ -1,0 +1,179 @@
+import { createHash, randomBytes } from "node:crypto";
+
+export type Role = "owner" | "admin" | "editor" | "analytics" | "developer";
+export type Verification = "registered" | "contract_owner_verified" | "domain_owner_verified" | "independently_reviewed" | "unverified";
+
+export interface Project {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  category: string;
+  website: string;
+  ownerAddress: string;
+  chainId: string;
+  visibility: "public" | "unlisted";
+  verification: Verification;
+  createdAt: string;
+}
+
+export interface WidgetConfig {
+  id: string;
+  projectId: string;
+  version: number;
+  name: string;
+  primaryColor: string;
+  backgroundColor: string;
+  textColor: string;
+  theme: "dark" | "light";
+  radius: number;
+  inputToken: string;
+  outputToken: string;
+  slippageBps: number;
+  origins: string[];
+  mode: string;
+}
+
+export interface MagicLink {
+  id: string;
+  code: string;
+  projectId: string;
+  mode: string;
+  inputToken: string;
+  outputToken: string;
+  amount: string | null;
+  referral: string;
+  visits: number;
+}
+
+export interface Intent {
+  id: string;
+  projectId: string | null;
+  chainId: string;
+  hash: string | null;
+  status: "prepared" | "awaiting_signature" | "submitted" | "included" | "confirmed" | "failed" | "unknown";
+  kind: string;
+  environment: "local" | "demo" | "testnet" | "mainnet";
+  referral: string | null;
+  counted: boolean;
+}
+
+export interface Session {
+  id: string;
+  address: string;
+  chainId: string;
+  expiresAt: number;
+}
+
+export interface Challenge {
+  nonce: string;
+  address: string;
+  chainId: string;
+  domain: string;
+  expiresAt: number;
+  used: boolean;
+}
+
+function id(prefix: string): string {
+  return `${prefix}_${randomBytes(9).toString("hex")}`;
+}
+
+export class MemoryStore {
+  readonly projects = new Map<string, Project>();
+  readonly members = new Map<string, Map<string, Role>>();
+  readonly widgets = new Map<string, WidgetConfig>();
+  readonly links = new Map<string, MagicLink>();
+  readonly intents = new Map<string, Intent>();
+  readonly sessions = new Map<string, Session>();
+  readonly challenges = new Map<string, Challenge>();
+  readonly events: { id: string; projectId: string; kind: string; at: string }[] = [];
+  readonly apiKeys = new Map<string, { projectId: string; hash: string }>();
+  readonly webhooks: { id: string; projectId: string; url: string }[] = [];
+
+  createProject(input: Omit<Project, "id" | "createdAt" | "verification"> & { verification?: Verification }): Project {
+    if ([...this.projects.values()].some((project) => project.slug === input.slug)) {
+      throw new Error("That project slug is already registered.");
+    }
+    const project: Project = {
+      ...input,
+      id: id("prj"),
+      verification: input.verification ?? "unverified",
+      createdAt: new Date().toISOString(),
+    };
+    this.projects.set(project.id, project);
+    this.members.set(project.id, new Map([[input.ownerAddress, "owner"]]));
+    return project;
+  }
+
+  role(projectId: string, address: string): Role | null {
+    return this.members.get(projectId)?.get(address) ?? null;
+  }
+
+  assertRole(projectId: string, address: string, allowed: readonly Role[]): Role {
+    const role = this.role(projectId, address);
+    if (!role || !allowed.includes(role)) throw new Error("This account cannot perform that project action.");
+    return role;
+  }
+
+  saveWidget(input: Omit<WidgetConfig, "id" | "version"> & { id?: string }): WidgetConfig {
+    const existing = input.id ? this.widgets.get(input.id) : undefined;
+    const widget: WidgetConfig = {
+      ...input,
+      id: existing?.id ?? input.id ?? id("wgt"),
+      version: (existing?.version ?? 0) + 1,
+    };
+    this.widgets.set(widget.id, widget);
+    return widget;
+  }
+
+  createLink(input: Omit<MagicLink, "id" | "code" | "visits">): MagicLink {
+    const link: MagicLink = { ...input, id: id("lnk"), code: randomBytes(6).toString("hex"), visits: 0 };
+    this.links.set(link.code, link);
+    return link;
+  }
+
+  recordIntent(input: Omit<Intent, "id" | "counted">): Intent {
+    if (input.hash) {
+      const duplicate = [...this.intents.values()].find((item) => item.chainId === input.chainId && item.hash === input.hash);
+      if (duplicate) return duplicate;
+    }
+    const intent: Intent = { ...input, id: id("int"), counted: false };
+    this.intents.set(intent.id, intent);
+    return intent;
+  }
+
+  issueChallenge(input: Omit<Challenge, "nonce" | "used">): Challenge {
+    const challenge: Challenge = { ...input, nonce: randomBytes(16).toString("hex"), used: false };
+    this.challenges.set(challenge.nonce, challenge);
+    return challenge;
+  }
+
+  consumeChallenge(nonce: string): Challenge {
+    const challenge = this.challenges.get(nonce);
+    if (!challenge || challenge.used || challenge.expiresAt <= Date.now()) {
+      throw new Error("The sign-in challenge is expired or already used.");
+    }
+    challenge.used = true;
+    return challenge;
+  }
+
+  openSession(input: Omit<Session, "id">): Session {
+    const session: Session = { ...input, id: randomBytes(24).toString("hex") };
+    this.sessions.set(session.id, session);
+    return session;
+  }
+
+  issueApiKey(projectId: string): { id: string; secret: string } {
+    const secret = `gnp_${randomBytes(24).toString("hex")}`;
+    const row = { projectId, hash: createHash("sha256").update(secret).digest("hex") };
+    const keyId = id("key");
+    this.apiKeys.set(keyId, row);
+    return { id: keyId, secret };
+  }
+
+  track(projectId: string, kind: string): void {
+    this.events.push({ id: id("evt"), projectId, kind, at: new Date().toISOString() });
+  }
+}
+
+export const store = new MemoryStore();

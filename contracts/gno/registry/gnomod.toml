@@ -1,0 +1,4 @@
+module = "gno.land/r/DEPLOYER/portregistry"
+
+[pkg]
+  name = "portregistry"

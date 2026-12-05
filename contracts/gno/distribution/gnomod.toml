@@ -1,0 +1,4 @@
+module = "gno.land/p/DEPLOYER/distribution"
+
+[pkg]
+  name = "distribution"

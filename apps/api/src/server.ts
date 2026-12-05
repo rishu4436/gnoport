@@ -1,0 +1,373 @@
+import cookie from "@fastify/cookie";
+import cors from "@fastify/cors";
+import { assistantReply, listTools, runReadOnlyTool } from "@gnoport/ai-tools";
+import { attributeTransaction } from "@gnoport/analytics-sdk";
+import { quoteBridge } from "@gnoport/bridge-adapter";
+import { BRIDGE, EXECUTION_FEE_BPS, GNOSWAP, getNetwork, listNetworks } from "@gnoport/config";
+import { MemoryStore, type Project } from "@gnoport/database";
+import { readNetworkStatus } from "@gnoport/gno-client";
+import { quoteExactInSingle } from "@gnoport/gnoswap-adapter";
+import { analyzeToken } from "@gnoport/risk-engine";
+import { composeSolanaToGno } from "@gnoport/routing-engine";
+import { generateGrc20, type TokenDraft } from "@gnoport/token-generator";
+import { loaderSource } from "@gnoport/widget-sdk";
+import { assertGnoAddress, assertAllocationsSumTo10000 } from "@gnoport/validation";
+import { signInMessage } from "@gnoport/wallet-adapters";
+import Fastify, { type FastifyInstance } from "fastify";
+import { assertPublicWebhookUrl } from "./ssrf.js";
+
+export interface ApiOptions {
+  readonly store?: MemoryStore;
+  readonly origin?: string;
+  readonly logger?: boolean;
+}
+
+function slugify(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
+}
+
+export async function createServer(options: ApiOptions = {}): Promise<FastifyInstance> {
+  const store = options.store ?? new MemoryStore();
+  const origin = options.origin ?? "http://localhost:3000";
+  const app = Fastify({ logger: options.logger ?? false });
+  await app.register(cors, { origin: true, credentials: true });
+  await app.register(cookie);
+
+  app.get("/v1/health", async () => ({
+    ok: true,
+    product: "GNOPORT",
+    executionFeeBps: EXECUTION_FEE_BPS,
+    executionDisabled: process.env.GNOPORT_DISABLE_EXECUTION === "1",
+  }));
+
+  app.get("/v1/networks", async () => ({ networks: listNetworks() }));
+
+  app.get("/v1/networks/:id/status", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const network = getNetwork(id);
+    if (!network) return reply.code(404).send({ error: "Unknown network." });
+    if (network.family !== "gno" || network.environment === "local") {
+      return { id, configuredChainId: network.chainId, live: null, note: "No public status check for this network in this process." };
+    }
+    try {
+      const status = await readNetworkStatus(id);
+      return { id, configuredChainId: network.chainId, live: status };
+    } catch (error) {
+      return reply.code(503).send({ error: error instanceof Error ? error.message : "Status failed." });
+    }
+  });
+
+  app.get("/v1/tokens", async () => ({
+    tokens: [
+      {
+        id: GNOSWAP.observedPools[0]?.token0,
+        chainId: "onyx-1",
+        symbol: "wugnot",
+        decimals: 6,
+        packagePath: "gno.land/r/gnoland/wugnot",
+        verified: true,
+      },
+      {
+        id: GNOSWAP.observedPools[0]?.token1,
+        chainId: "onyx-1",
+        symbol: "GNS",
+        decimals: null,
+        packagePath: "gno.land/r/gnoswap/gns",
+        verified: true,
+        decimalsNote: "GetDecimals() is not exported. Amounts stay in base units.",
+      },
+    ],
+    bridge: BRIDGE.assets,
+  }));
+
+  app.get("/v1/projects", async () => ({
+    projects: [...store.projects.values()].filter((project) => project.visibility === "public"),
+  }));
+
+  app.get("/v1/projects/:id", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const project = [...store.projects.values()].find((item) => item.id === id || item.slug === id);
+    if (!project) return reply.code(404).send({ error: "Project not found." });
+    return { project };
+  });
+
+  app.post("/v1/projects", async (request, reply) => {
+    const body = request.body as Partial<Project> & { ownerAddress?: string };
+    try {
+      if (!body.name || !body.ownerAddress || !body.chainId) throw new Error("Name, owner address, and chain are required.");
+      assertGnoAddress(body.ownerAddress);
+      if (!getNetwork(body.chainId)) throw new Error("Unknown chain.");
+      const project = store.createProject({
+        name: body.name,
+        slug: slugify(body.slug || body.name),
+        description: body.description || "",
+        category: body.category || "Infrastructure",
+        website: body.website || "",
+        ownerAddress: body.ownerAddress,
+        chainId: body.chainId,
+        visibility: body.visibility === "unlisted" ? "unlisted" : "public",
+        verification: "registered",
+      });
+      return reply.code(201).send({ project, note: "Registered means the record exists. It is not a security review." });
+    } catch (error) {
+      return reply.code(400).send({ error: error instanceof Error ? error.message : "Invalid project." });
+    }
+  });
+
+  app.post("/v1/quotes/swap", async (request, reply) => {
+    const body = request.body as { chainId?: string; tokenIn?: string; tokenOut?: string; amountIn?: string; fee?: number; slippageBps?: number };
+    if (!body.chainId || !body.tokenIn || !body.tokenOut || !body.amountIn) {
+      return reply.code(400).send({ error: "chainId, tokenIn, tokenOut, and amountIn are required." });
+    }
+    const quote = await quoteExactInSingle({
+      chainId: body.chainId,
+      tokenIn: body.tokenIn,
+      tokenOut: body.tokenOut,
+      amountIn: body.amountIn,
+      fee: body.fee ?? 3000,
+      slippageBps: body.slippageBps ?? 50,
+    });
+    return { quote };
+  });
+
+  app.post("/v1/quotes/bridge", async (request, reply) => {
+    const body = request.body as { sourceChainId?: string; asset?: "GNOT" | "BUBBLE"; amount?: string; recipient?: string };
+    if (!body.sourceChainId || !body.asset || !body.amount || !body.recipient) {
+      return reply.code(400).send({ error: "sourceChainId, asset, amount, and recipient are required." });
+    }
+    return { quote: quoteBridge({ sourceChainId: body.sourceChainId, asset: body.asset, amount: body.amount, recipient: body.recipient }) };
+  });
+
+  app.post("/v1/quotes/cross-chain", async (request) => {
+    const body = request.body as { hasSolanaSwap?: boolean; bridgeAssetHeld?: boolean; hasGnoSwap?: boolean };
+    return { route: composeSolanaToGno({ hasSolanaSwap: Boolean(body.hasSolanaSwap), bridgeAssetHeld: Boolean(body.bridgeAssetHeld), hasGnoSwap: Boolean(body.hasGnoSwap) }) };
+  });
+
+  app.post("/v1/tokens/preview", async (request, reply) => {
+    try {
+      const generated = generateGrc20(request.body as TokenDraft);
+      return { generated };
+    } catch (error) {
+      return reply.code(400).send({ error: error instanceof Error ? error.message : "Invalid token draft." });
+    }
+  });
+
+  app.post("/v1/tokenomics/validate", async (request, reply) => {
+    const body = request.body as { parts?: { bps: number; label: string }[] };
+    try {
+      assertAllocationsSumTo10000(body.parts ?? []);
+      return { ok: true };
+    } catch (error) {
+      return reply.code(400).send({ error: error instanceof Error ? error.message : "Invalid allocations." });
+    }
+  });
+
+  app.post("/v1/widgets", async (request, reply) => {
+    const body = request.body as { projectId?: string; address?: string; name?: string; origins?: string[]; inputToken?: string; outputToken?: string; slippageBps?: number; primaryColor?: string };
+    if (!body.projectId || !body.address) return reply.code(400).send({ error: "projectId and address are required." });
+    try {
+      store.assertRole(body.projectId, body.address, ["owner", "admin", "editor"]);
+      const widget = store.saveWidget({
+        projectId: body.projectId,
+        name: body.name || "Purchase widget",
+        primaryColor: body.primaryColor || "#39E8B4",
+        backgroundColor: "#080C14",
+        textColor: "#F4F7FA",
+        theme: "dark",
+        radius: 8,
+        inputToken: body.inputToken || "gno.land/r/gnoland/wugnot.wugnot",
+        outputToken: body.outputToken || "gno.land/r/gnoswap/gns.GNS",
+        slippageBps: Math.min(body.slippageBps ?? 50, 1000),
+        origins: body.origins ?? [],
+        mode: "swap",
+      });
+      return reply.code(201).send({ widget });
+    } catch (error) {
+      return reply.code(403).send({ error: error instanceof Error ? error.message : "Forbidden." });
+    }
+  });
+
+  app.get("/v1/widgets/:id", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const widget = store.widgets.get(id);
+    if (!widget) return reply.code(404).send({ error: "Widget not found." });
+    return { widget };
+  });
+
+  app.post("/v1/links", async (request, reply) => {
+    const body = request.body as { projectId?: string; address?: string; mode?: string; inputToken?: string; outputToken?: string; amount?: string; referral?: string };
+    if (!body.projectId || !body.address) return reply.code(400).send({ error: "projectId and address are required." });
+    try {
+      store.assertRole(body.projectId, body.address, ["owner", "admin", "editor"]);
+      const link = store.createLink({
+        projectId: body.projectId,
+        mode: body.mode || "buy",
+        inputToken: body.inputToken || "",
+        outputToken: body.outputToken || "",
+        amount: body.amount || null,
+        referral: body.referral || "",
+      });
+      store.track(body.projectId, "link_created");
+      return reply.code(201).send({ link, path: `/l/${link.code}`, autoExecute: false });
+    } catch (error) {
+      return reply.code(403).send({ error: error instanceof Error ? error.message : "Forbidden." });
+    }
+  });
+
+  app.get("/v1/links/:code", async (request, reply) => {
+    const { code } = request.params as { code: string };
+    const link = store.links.get(code);
+    if (!link) return reply.code(404).send({ error: "Link not found." });
+    link.visits += 1;
+    store.track(link.projectId, "link_visit");
+    return { link, autoExecute: false };
+  });
+
+  app.post("/v1/auth/challenge", async (request, reply) => {
+    const body = request.body as { address?: string; chainId?: string };
+    try {
+      if (!body.address || !body.chainId) throw new Error("Address and chain are required.");
+      assertGnoAddress(body.address);
+      const challenge = store.issueChallenge({
+        address: body.address,
+        chainId: body.chainId,
+        domain: new URL(origin).host,
+        expiresAt: Date.now() + 5 * 60_000,
+      });
+      return {
+        nonce: challenge.nonce,
+        message: signInMessage({ domain: challenge.domain, chainId: challenge.chainId, nonce: challenge.nonce, expiresAt: new Date(challenge.expiresAt).toISOString() }),
+        method: "adena.SignArbitrary",
+        sessionAccounts: "Session accounts return UNSUPPORTED_TYPE and cannot prove ownership.",
+      };
+    } catch (error) {
+      return reply.code(400).send({ error: error instanceof Error ? error.message : "Invalid challenge." });
+    }
+  });
+
+  app.post("/v1/auth/verify", async (request, reply) => {
+    const body = request.body as { address?: string; chainId?: string; message?: string; proof?: unknown };
+    if (!body.address || !body.chainId || !body.message || !body.proof) {
+      return reply.code(400).send({ error: "Address, chain, message, and proof are required." });
+    }
+    const nonce = /Nonce: ([a-f0-9]{32})/.exec(body.message)?.[1];
+    const challenge = nonce ? store.challenges.get(nonce) : undefined;
+    if (!challenge || challenge.used || challenge.expiresAt <= Date.now() || challenge.address !== body.address || challenge.chainId !== body.chainId) {
+      return reply.code(401).send({ error: "The sign-in challenge does not match this address, chain, or message." });
+    }
+    const sdk = await import("@adena-wallet/sdk");
+    const ok = await sdk.verifyArbitrarySignature(body.proof as Parameters<typeof sdk.verifyArbitrarySignature>[0], {
+      signer: body.address,
+      chainId: body.chainId,
+      data: body.message,
+    });
+    if (!ok) return reply.code(401).send({ error: "The signature does not prove ownership of this address." });
+    store.consumeChallenge(nonce!);
+    const session = store.openSession({ address: body.address, chainId: body.chainId, expiresAt: Date.now() + 12 * 60 * 60 * 1000 });
+    reply.setCookie("gnoport_session", session.id, { httpOnly: true, sameSite: "lax", path: "/" });
+    return { authenticated: true, address: body.address, chainId: body.chainId };
+  });
+
+  app.post("/v1/transactions/prepare", async (request, reply) => {
+    if (process.env.GNOPORT_DISABLE_EXECUTION === "1") {
+      return reply.code(423).send({ error: "New transaction preparation is disabled by the operator switch. Existing assets are not frozen." });
+    }
+    const body = request.body as { chainId?: string; kind?: string; projectId?: string };
+    if (!body.chainId || !body.kind) return reply.code(400).send({ error: "chainId and kind are required." });
+    const network = getNetwork(body.chainId);
+    if (!network?.featureFlags.executionEnabled) {
+      return reply.code(409).send({ error: network?.featureFlags.reason ?? "Execution is disabled." });
+    }
+    const intent = store.recordIntent({
+      projectId: body.projectId ?? null,
+      chainId: body.chainId,
+      hash: null,
+      status: "prepared",
+      kind: body.kind,
+      environment: network.environment === "mainnet" ? "mainnet" : network.environment === "testnet" ? "testnet" : "local",
+      referral: null,
+    });
+    return { intent, note: "Preparation does not sign or broadcast." };
+  });
+
+  app.post("/v1/transactions/:id/hash", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = request.body as { hash?: string; confirmed?: boolean };
+    const intent = store.intents.get(id);
+    if (!intent) return reply.code(404).send({ error: "Intent not found." });
+    if (intent.hash && body.hash && intent.hash !== body.hash) {
+      return reply.code(409).send({ error: "This intent already has a different hash. It will not be replaced." });
+    }
+    intent.hash = body.hash ?? intent.hash;
+    intent.status = body.confirmed ? "confirmed" : "submitted";
+    if (body.confirmed && intent.projectId) {
+      const project = store.projects.get(intent.projectId);
+      const decision = attributeTransaction({
+        projectId: intent.projectId,
+        intentProjectId: intent.projectId,
+        transactionHash: intent.hash || "",
+        chainId: intent.chainId,
+        confirmed: true,
+        environment: intent.environment,
+        referralMatched: Boolean(intent.referral),
+        alreadyCounted: intent.counted,
+        internalTest: false,
+      });
+      if (decision.countAsAdoption) intent.counted = true;
+      return { intent, attribution: decision, project: project?.slug ?? null };
+    }
+    return { intent, attribution: null };
+  });
+
+  app.get("/v1/analytics/projects/:id", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const project = store.projects.get(id);
+    if (!project) return reply.code(404).send({ error: "Project not found." });
+    const events = store.events.filter((event) => event.projectId === id);
+    const confirmed = [...store.intents.values()].filter((intent) => intent.projectId === id && intent.status === "confirmed" && intent.counted);
+    return {
+      projectId: id,
+      verification: project.verification,
+      events: events.length,
+      confirmedAttributed: confirmed.length,
+      note: "Wallet addresses are not unique humans. Local and demo activity is excluded.",
+    };
+  });
+
+  app.post("/v1/webhooks", async (request, reply) => {
+    const body = request.body as { projectId?: string; address?: string; url?: string };
+    if (!body.projectId || !body.address || !body.url) return reply.code(400).send({ error: "projectId, address, and url are required." });
+    try {
+      store.assertRole(body.projectId, body.address, ["owner", "developer"]);
+      const url = assertPublicWebhookUrl(body.url);
+      const row = { id: `wh_${store.webhooks.length + 1}`, projectId: body.projectId, url: url.toString() };
+      store.webhooks.push(row);
+      return reply.code(201).send({ webhook: row, signing: "Payloads are signed when a delivery worker and secret are configured. None are configured in this process." });
+    } catch (error) {
+      return reply.code(400).send({ error: error instanceof Error ? error.message : "Invalid webhook." });
+    }
+  });
+
+  app.post("/v1/ai/ask", async (request) => {
+    const body = request.body as { question?: string; facts?: string[] };
+    return {
+      reply: assistantReply(body.question || "", body.facts ?? []),
+      tools: listTools(),
+      sample: runReadOnlyTool("get_network_status", {}),
+      paidProvider: false,
+    };
+  });
+
+  app.post("/v1/risk/token", async (request) => {
+    const body = request.body as Parameters<typeof analyzeToken>[0];
+    return { findings: analyzeToken(body) };
+  });
+
+  app.get("/sdk/v1/gnoport.js", async (_, reply) => {
+    reply.header("content-type", "text/javascript; charset=utf-8");
+    reply.header("cache-control", "public, max-age=300");
+    return loaderSource(origin);
+  });
+
+  return app;
+}

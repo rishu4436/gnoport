@@ -1,0 +1,30 @@
+/** Source of the versioned browser loader. The host page does not supply amounts. */
+export function loaderSource(appOrigin: string): string {
+  const origin = appOrigin.replace(/\/$/, "");
+  return `(() => {
+  const ORIGIN = ${JSON.stringify(origin)};
+  class GnoportWidget extends HTMLElement {
+    connectedCallback() {
+      const project = this.getAttribute("project-id") || "";
+      const widget = this.getAttribute("widget-id") || "";
+      const theme = this.getAttribute("theme") || "dark";
+      const frame = document.createElement("iframe");
+      const params = new URLSearchParams({ project, widget, theme, parent: location.origin });
+      frame.src = ORIGIN + "/embed/widget?" + params.toString();
+      frame.title = "GNOPORT";
+      frame.style.width = "100%";
+      frame.style.minHeight = "420px";
+      frame.style.border = "0";
+      frame.setAttribute("referrerpolicy", "strict-origin");
+      this.replaceChildren(frame);
+      window.addEventListener("message", (event) => {
+        if (event.origin !== ORIGIN) return;
+        if (!event.data || event.data.channel !== "gnoport.widget.v1") return;
+        this.dispatchEvent(new CustomEvent("gnoport", { detail: event.data }));
+      });
+    }
+  }
+  if (!customElements.get("gnoport-widget")) customElements.define("gnoport-widget", GnoportWidget);
+})();
+`;
+}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Harbor embed demo</title>
+    <style>
+      body { margin: 0; font-family: Inter, sans-serif; background: #f6f4ef; color: #1b1a17; }
+      main { max-width: 880px; margin: 0 auto; padding: 32px 16px 64px; }
+      gnoport-widget { display: block; min-height: 460px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>Harbor is an example host. This page is a separate origin from GNOPORT.</p>
+      <h1>Buy the project token here</h1>
+      <script src="http://localhost:3000/sdk/v1/gnoport.js" defer></script>
+      <gnoport-widget project-id="PROJECT_ID" widget-id="WIDGET_ID" theme="dark"></gnoport-widget>
+    </main>
+  </body>
+</html>
