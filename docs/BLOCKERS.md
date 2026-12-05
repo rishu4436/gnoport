@@ -10,6 +10,7 @@
 | GnoSwap launchpad | `CreateProject` is admin or governance. | Submit a project through the operator's process. |
 | Jupiter route | Client exists. A successful quote was not stored as a supported route in the registry. | Call the quote endpoint for the verified mints and record the response. |
 | Postgres | Schema and compose file exist. The API uses memory. | Set `DATABASE_URL` and wire the Drizzle client. |
-| Adena iframe | Not assumed to work cross-origin. | Keep signing on the top-level GNOPORT origin. |
-| Hackathon name | The official rules reject a "Gno" prefix. | Choose a submission name that does not use that prefix, or accept the disqualification risk. |
+| Adena iframe | Not assumed to work cross-origin. | Keep signing on the top-level VELPORT origin. |
+| Hackathon name | The application brand is VELPORT. The repository is still named gnoport. Veilport is a different product one letter away. | Keep the repository name unless the founder authorizes a rename. Decide whether the Veilport collision matters before buying a domain. |
+| Postgres process | The API connects when DATABASE_URL is set. Production refuses memory mode. A database was not running in this session, so restart survival is not yet observed. | Start Postgres from `infrastructure/docker/docker-compose.yml` and set DATABASE_URL, then restart the API and confirm the project row is still there. |
 | Notifications and billing | No provider credentials. | Add credentials only after the founder authorizes the accounts. |

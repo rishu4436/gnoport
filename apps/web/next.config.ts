@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  transpilePackages: ["@gnoport/config", "@gnoport/widget-sdk"],
+  transpilePackages: ["@velport/config", "@velport/widget-sdk"],
   poweredByHeader: false,
   webpack: (config) => {
     config.resolve.extensionAlias = {

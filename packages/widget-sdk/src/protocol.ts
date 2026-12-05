@@ -1,4 +1,5 @@
-export const WIDGET_CHANNEL = "gnoport.widget.v1";
+export const WIDGET_CHANNEL = "velport.widget.v1";
+const LEGACY_CHANNEL = "gnoport.widget.v1";
 
 export type WidgetEventName =
   | "loaded"
@@ -28,7 +29,7 @@ export function parseEnvelope(data: unknown, origin: string, allowlist: readonly
   if (!isAllowedOrigin(origin, allowlist)) return null;
   if (!data || typeof data !== "object") return null;
   const record = data as Record<string, unknown>;
-  if (record.channel !== WIDGET_CHANNEL) return null;
+  if (record.channel !== WIDGET_CHANNEL && record.channel !== LEGACY_CHANNEL) return null;
   if (typeof record.widgetId !== "string" || typeof record.type !== "string") return null;
   return {
     channel: WIDGET_CHANNEL,

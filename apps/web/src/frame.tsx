@@ -5,7 +5,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
   return (
     <div className="shell">
       <header className="topbar">
-        <Link href="/" className="brand"><Mark /> GNOPORT</Link>
+        <Link href="/" className="brand"><Mark /> VELPORT</Link>
         <nav className="nav">
           <Link href="/discover">Discover</Link>
           <Link href="/app/trade">Trade</Link>

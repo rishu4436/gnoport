@@ -1,6 +1,6 @@
 # Security model
 
-Users keep their keys. GNOPORT prepares messages and asks the wallet to sign them.
+Users keep their keys. VELPORT prepares messages and asks the wallet to sign them.
 
 Chain id, package path, and token key are taken from the server-side manifest and the stored quote, not from an embedded page's postMessage.
 

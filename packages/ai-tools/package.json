@@ -1,11 +1,11 @@
 {
-  "name": "@gnoport/ai-tools",
+  "name": "@velport/ai-tools",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },
   "dependencies": {
-    "@gnoport/config": "0.1.0",
-    "@gnoport/risk-engine": "0.1.0"
+    "@velport/config": "0.1.0",
+    "@velport/risk-engine": "0.1.0"
   }
 }

@@ -11,7 +11,7 @@ export function loaderSource(appOrigin: string): string {
       const frame = document.createElement("iframe");
       const params = new URLSearchParams({ project, widget, theme, parent: location.origin });
       frame.src = ORIGIN + "/embed/widget?" + params.toString();
-      frame.title = "GNOPORT";
+      frame.title = "VELPORT";
       frame.style.width = "100%";
       frame.style.minHeight = "420px";
       frame.style.border = "0";
@@ -19,11 +19,12 @@ export function loaderSource(appOrigin: string): string {
       this.replaceChildren(frame);
       window.addEventListener("message", (event) => {
         if (event.origin !== ORIGIN) return;
-        if (!event.data || event.data.channel !== "gnoport.widget.v1") return;
-        this.dispatchEvent(new CustomEvent("gnoport", { detail: event.data }));
+        if (!event.data || event.data.channel !== "velport.widget.v1") return;
+        this.dispatchEvent(new CustomEvent("velport", { detail: event.data }));
       });
     }
   }
+  if (!customElements.get("velport-widget")) customElements.define("velport-widget", GnoportWidget);
   if (!customElements.get("gnoport-widget")) customElements.define("gnoport-widget", GnoportWidget);
 })();
 `;

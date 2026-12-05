@@ -174,6 +174,60 @@ export class MemoryStore {
   track(projectId: string, kind: string): void {
     this.events.push({ id: id("evt"), projectId, kind, at: new Date().toISOString() });
   }
+
+  listPublicProjects(): Project[] {
+    return [...this.projects.values()].filter((project) => project.visibility === "public");
+  }
+
+  findProject(idOrSlug: string): Project | null {
+    return [...this.projects.values()].find((project) => project.id === idOrSlug || project.slug === idOrSlug) ?? null;
+  }
+
+  getProject(id: string): Project | null {
+    return this.projects.get(id) ?? null;
+  }
+
+  getWidget(id: string): WidgetConfig | null {
+    return this.widgets.get(id) ?? null;
+  }
+
+  visitLink(code: string): MagicLink | null {
+    const link = this.links.get(code);
+    if (!link) return null;
+    link.visits += 1;
+    return link;
+  }
+
+  projectAnalytics(projectId: string): { events: number; confirmedAttributed: number } {
+    return {
+      events: this.events.filter((event) => event.projectId === projectId).length,
+      confirmedAttributed: [...this.intents.values()].filter((intent) => intent.projectId === projectId && intent.status === "confirmed" && intent.counted).length,
+    };
+  }
+
+  getIntent(id: string): Intent | null {
+    return this.intents.get(id) ?? null;
+  }
+
+  saveIntent(intent: Intent): void {
+    this.intents.set(intent.id, intent);
+  }
+
+  getChallenge(nonce: string): Challenge | null {
+    return this.challenges.get(nonce) ?? null;
+  }
+
+  addWebhook(projectId: string, url: string): { id: string; projectId: string; url: string } {
+    const row = { id: `wh_${this.webhooks.length + 1}`, projectId, url };
+    this.webhooks.push(row);
+    return row;
+  }
+
+  grantRole(projectId: string, address: string, role: Role): void {
+    const members = this.members.get(projectId);
+    if (!members) throw new Error("Project not found.");
+    members.set(address, role);
+  }
 }
 
 export const store = new MemoryStore();

@@ -1,6 +1,6 @@
 # Product
 
-GNOPORT helps three people.
+VELPORT helps three people.
 
 A founder registers a project, reviews a GRC20 package, prepares liquidity through GnoSwap, and copies a widget or purchase link.
 

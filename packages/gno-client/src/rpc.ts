@@ -1,4 +1,4 @@
-import { getNetwork } from "@gnoport/config";
+import { getNetwork } from "@velport/config";
 
 export interface EvalResult {
   readonly ok: boolean;

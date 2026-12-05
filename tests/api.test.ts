@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { createServer } from "../apps/api/src/server.js";
-import { MemoryStore } from "@gnoport/database";
+import { MemoryStore } from "@velport/database";
 
 const store = new MemoryStore();
 const app = await createServer({ store, origin: "http://localhost:3000" });

@@ -1,11 +1,11 @@
 {
-  "name": "@gnoport/bridge-adapter",
+  "name": "@velport/bridge-adapter",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },
   "dependencies": {
-    "@gnoport/config": "0.1.0",
-    "@gnoport/validation": "0.1.0"
+    "@velport/config": "0.1.0",
+    "@velport/validation": "0.1.0"
   }
 }

@@ -13,4 +13,4 @@ Trust assumptions shown in the quote:
 - Gno to Solana uses the light client.
 - Solana to Gno currently depends on two of three operator signers.
 - Nothing in a three-leg purchase is atomic.
-- GNOPORT does not run a replacement signer.
+- VELPORT does not run a replacement signer.

@@ -35,19 +35,19 @@ export function explainAdenaFailure(type: string | undefined): WalletErrorView {
 export function assertNoKeyMaterial(value: string): void {
   const lowered = value.toLowerCase();
   if (lowered.includes("mnemonic") || lowered.includes("seed phrase") || lowered.includes("private key")) {
-    throw new Error("GNOPORT does not accept seed phrases or private keys.");
+    throw new Error("VELPORT does not accept seed phrases or private keys.");
   }
 }
 
 export function signInMessage(input: { domain: string; chainId: string; nonce: string; expiresAt: string }): string {
   if (Buffer.byteLength(input.nonce, "utf8") < 16) throw new Error("Nonce is too short.");
-  const message = [`GNOPORT sign-in`, `Domain: ${input.domain}`, `Chain: ${input.chainId}`, `Nonce: ${input.nonce}`, `Expires: ${input.expiresAt}`].join("\n");
+  const message = [`VELPORT sign-in`, `Domain: ${input.domain}`, `Chain: ${input.chainId}`, `Nonce: ${input.nonce}`, `Expires: ${input.expiresAt}`].join("\n");
   if (Buffer.byteLength(message, "utf8") > 4096) throw new Error("Sign-in message exceeds Adena's 4096 byte limit.");
   return message;
 }
 
 /**
  * Adena injects window.adena in the top-level page. Cross-origin iframes must
- * not assume that injection works. Widgets open the GNOPORT signing origin.
+ * not assume that injection works. Widgets open the VELPORT signing origin.
  */
 export const ADENA_FRAME_POLICY = "popup-or-top-level";

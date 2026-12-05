@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { quoteBridge } from "@gnoport/bridge-adapter";
-import { canonicalPoolPath, drySwapExpression, interpretDrySwap } from "@gnoport/gnoswap-adapter";
-import { composeSolanaToGno } from "@gnoport/routing-engine";
-import { assetLocation, transition } from "@gnoport/transaction-engine";
-import { shouldRebroadcast } from "@gnoport/transaction-engine";
-import { attributeTransaction } from "@gnoport/analytics-sdk";
-import { generateGrc20 } from "@gnoport/token-generator";
-import { assertSameChain } from "@gnoport/config";
+import { quoteBridge } from "@velport/bridge-adapter";
+import { canonicalPoolPath, drySwapExpression, interpretDrySwap } from "@velport/gnoswap-adapter";
+import { composeSolanaToGno } from "@velport/routing-engine";
+import { assetLocation, transition } from "@velport/transaction-engine";
+import { shouldRebroadcast } from "@velport/transaction-engine";
+import { attributeTransaction } from "@velport/analytics-sdk";
+import { generateGrc20 } from "@velport/token-generator";
+import { assertSameChain } from "@velport/config";
 
 const LIVE_DRYSWAP = `("1000000" string)
 ("-4288839" string)

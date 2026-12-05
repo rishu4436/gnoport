@@ -158,7 +158,7 @@ export function WidgetPanel() {
         method: "POST",
         body: JSON.stringify({ projectId, address, origins: [origin], name: "Purchase" }),
       });
-      setSnippet(`<script src="${location.origin}/sdk/v1/gnoport.js" defer></script>\n<gnoport-widget project-id="${projectId}" widget-id="${body.widget.id}" theme="dark"></gnoport-widget>`);
+      setSnippet(`<script src="${location.origin}/sdk/v1/velport.js" defer></script>\n<velport-widget project-id="${projectId}" widget-id="${body.widget.id}" theme="dark"></velport-widget>`);
     } catch (error) {
       setSnippet(error instanceof Error ? error.message : "Widget was not created.");
     }
@@ -222,7 +222,7 @@ export function AssistantPanel() {
       body: JSON.stringify({
         question,
         facts: [
-          "Widgets load from the GNOPORT origin inside an iframe.",
+          "Widgets load from the VELPORT origin inside an iframe.",
           "Swap execution requires an executable DrySwap quote and a wallet signature.",
           "The official bridge is not deployed on Onyx.",
         ],

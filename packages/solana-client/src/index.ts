@@ -1,4 +1,4 @@
-import { BRIDGE } from "@gnoport/config";
+import { BRIDGE } from "@velport/config";
 
 export const SOLANA_MINTS = {
   GNOT: BRIDGE.solana.gnotMint,

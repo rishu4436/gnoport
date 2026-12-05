@@ -1,4 +1,4 @@
-import { loaderSource } from "@gnoport/widget-sdk";
+import { loaderSource } from "@velport/widget-sdk";
 
 export function GET() {
   const origin = process.env.APP_ORIGIN || "http://localhost:3000";

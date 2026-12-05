@@ -1,7 +1,7 @@
-import { EXECUTION_FEE_BPS, GNOSWAP, getNetwork } from "@gnoport/config";
-import { gnoEval, parseQevalStrings, qevalFailed } from "@gnoport/gno-client";
-import type { SwapQuote } from "@gnoport/transaction-engine";
-import { applyBps, minimumReceived, parseBaseUnits } from "@gnoport/validation";
+import { EXECUTION_FEE_BPS, GNOSWAP, getNetwork } from "@velport/config";
+import { gnoEval, parseQevalStrings, qevalFailed } from "@velport/gno-client";
+import type { SwapQuote } from "@velport/transaction-engine";
+import { applyBps, minimumReceived, parseBaseUnits } from "@velport/validation";
 import { canonicalPoolPath, sqrtLimitForDirection } from "./routes.js";
 
 export interface QuoteRequest {
@@ -105,7 +105,7 @@ export async function quoteExactInSingle(
     ],
     estimatedFees: [
       { label: "GnoSwap router fee", amount: routerFee.fee, token: request.tokenOut },
-      { label: "GNOPORT execution fee", amount: platformFee.fee, token: request.tokenOut },
+      { label: "VELPORT execution fee", amount: platformFee.fee, token: request.tokenOut },
     ],
     priceImpactBps: null,
     blockHeight: evaluated.height,

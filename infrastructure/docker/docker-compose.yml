@@ -8,6 +8,6 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - gnoport-pg:/var/lib/postgresql/data
+      - velport-pg:/var/lib/postgresql/data
 volumes:
-  gnoport-pg:
+  velport-pg:

@@ -1,6 +1,6 @@
 export function apiBase(): string {
   if (typeof window !== "undefined") {
-    return window.localStorage.getItem("gnoport.api") || process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+    return window.localStorage.getItem("velport.api") || process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
   }
   return process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 }

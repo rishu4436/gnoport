@@ -7,7 +7,7 @@ const COPY: Record<string, { title: string; body: string }> = {
   portfolio: { title: "Portfolio", body: "Holdings without a verified price are listed as unpriced. Gain and loss are omitted until acquisition history exists." },
   discover: { title: "Discover", body: "Public projects come from the registry. Sponsored rows are not mixed into organic order because paid placement is not enabled." },
   activity: { title: "Activity", body: "A broadcast hash is submitted, not confirmed. Refresh reads chain status before a success state is shown." },
-  settings: { title: "Settings", body: "Set the API origin in local storage under gnoport.api. Mainnet execution remains gated." },
+  settings: { title: "Settings", body: "Set the API origin in local storage under velport.api. Mainnet execution remains gated." },
 };
 
 export default async function PersonalPage({ params }: { params: Promise<{ section: string }> }) {

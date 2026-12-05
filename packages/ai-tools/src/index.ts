@@ -1,5 +1,5 @@
-import { listNetworks } from "@gnoport/config";
-import { analyzeToken, type TokenRiskInput } from "@gnoport/risk-engine";
+import { listNetworks } from "@velport/config";
+import { analyzeToken, type TokenRiskInput } from "@velport/risk-engine";
 
 export interface ToolResult {
   readonly name: string;

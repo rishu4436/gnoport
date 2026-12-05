@@ -1,4 +1,4 @@
-import { GNOSWAP } from "@gnoport/config";
+import { GNOSWAP } from "@velport/config";
 
 export interface Hop {
   readonly tokenIn: string;

@@ -26,9 +26,9 @@ export function analyzeToken(input: TokenRiskInput): RiskFinding[] {
         : { code: "source", status: "insufficient_data", detail: "Source availability was not checked." },
   );
   if (input.templateMatch === true) {
-    findings.push({ code: "template", status: "verified_observation", detail: "Source matches the GNOPORT GRC20 template hash supplied by the caller." });
+    findings.push({ code: "template", status: "verified_observation", detail: "Source matches the VELPORT GRC20 template hash supplied by the caller." });
   } else if (input.templateMatch === false) {
-    findings.push({ code: "template", status: "needs_review", detail: "Source does not match the reviewed GNOPORT template. That is not itself evidence of fraud." });
+    findings.push({ code: "template", status: "needs_review", detail: "Source does not match the reviewed VELPORT template. That is not itself evidence of fraud." });
   }
   if (input.mintAuthorityActive === true) {
     findings.push({ code: "mint", status: "potential_risk", detail: "A mint authority can increase supply. Read the cap and who holds the authority." });

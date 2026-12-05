@@ -1,23 +1,24 @@
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
-import { assistantReply, listTools, runReadOnlyTool } from "@gnoport/ai-tools";
-import { attributeTransaction } from "@gnoport/analytics-sdk";
-import { quoteBridge } from "@gnoport/bridge-adapter";
-import { BRIDGE, EXECUTION_FEE_BPS, GNOSWAP, getNetwork, listNetworks } from "@gnoport/config";
-import { MemoryStore, type Project } from "@gnoport/database";
-import { readNetworkStatus } from "@gnoport/gno-client";
-import { quoteExactInSingle } from "@gnoport/gnoswap-adapter";
-import { analyzeToken } from "@gnoport/risk-engine";
-import { composeSolanaToGno } from "@gnoport/routing-engine";
-import { generateGrc20, type TokenDraft } from "@gnoport/token-generator";
-import { loaderSource } from "@gnoport/widget-sdk";
-import { assertGnoAddress, assertAllocationsSumTo10000 } from "@gnoport/validation";
-import { signInMessage } from "@gnoport/wallet-adapters";
+import { assistantReply, listTools, runReadOnlyTool } from "@velport/ai-tools";
+import { attributeTransaction } from "@velport/analytics-sdk";
+import { quoteBridge } from "@velport/bridge-adapter";
+import { BRIDGE, EXECUTION_FEE_BPS, GNOSWAP, getNetwork, listNetworks } from "@velport/config";
+import { executionDisabled, MemoryStore, type ProductStore, type Project } from "@velport/database";
+import { readNetworkStatus } from "@velport/gno-client";
+import { quoteExactInSingle } from "@velport/gnoswap-adapter";
+import { analyzeToken } from "@velport/risk-engine";
+import { composeSolanaToGno } from "@velport/routing-engine";
+import { generateGrc20, type TokenDraft } from "@velport/token-generator";
+import { loaderSource } from "@velport/widget-sdk";
+import { assertGnoAddress, assertAllocationsSumTo10000 } from "@velport/validation";
+import { signInMessage } from "@velport/wallet-adapters";
 import Fastify, { type FastifyInstance } from "fastify";
+import { verifyAdenaProof } from "./adena-proof.js";
 import { assertPublicWebhookUrl } from "./ssrf.js";
 
 export interface ApiOptions {
-  readonly store?: MemoryStore;
+  readonly store?: ProductStore;
   readonly origin?: string;
   readonly logger?: boolean;
 }
@@ -32,12 +33,25 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
   const app = Fastify({ logger: options.logger ?? false });
   await app.register(cors, { origin: true, credentials: true });
   await app.register(cookie);
+  const hits = new Map<string, { count: number; reset: number }>();
+  app.addHook("onRequest", async (request, reply) => {
+    const now = Date.now();
+    const key = request.ip;
+    const current = hits.get(key);
+    if (!current || current.reset < now) {
+      hits.set(key, { count: 1, reset: now + 60_000 });
+      return;
+    }
+    current.count += 1;
+    if (current.count > 180) return reply.code(429).send({ error: "Too many requests. Wait a minute and try again." });
+  });
 
   app.get("/v1/health", async () => ({
     ok: true,
-    product: "GNOPORT",
+    product: "VELPORT",
     executionFeeBps: EXECUTION_FEE_BPS,
-    executionDisabled: process.env.GNOPORT_DISABLE_EXECUTION === "1",
+    executionDisabled: executionDisabled(),
+    store: store instanceof MemoryStore ? "memory" : "postgres",
   }));
 
   app.get("/v1/networks", async () => ({ networks: listNetworks() }));
@@ -81,12 +95,12 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
   }));
 
   app.get("/v1/projects", async () => ({
-    projects: [...store.projects.values()].filter((project) => project.visibility === "public"),
+    projects: await store.listPublicProjects(),
   }));
 
   app.get("/v1/projects/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const project = [...store.projects.values()].find((item) => item.id === id || item.slug === id);
+    const project = await store.findProject(id);
     if (!project) return reply.code(404).send({ error: "Project not found." });
     return { project };
   });
@@ -97,7 +111,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       if (!body.name || !body.ownerAddress || !body.chainId) throw new Error("Name, owner address, and chain are required.");
       assertGnoAddress(body.ownerAddress);
       if (!getNetwork(body.chainId)) throw new Error("Unknown chain.");
-      const project = store.createProject({
+      const project = await store.createProject({
         name: body.name,
         slug: slugify(body.slug || body.name),
         description: body.description || "",
@@ -166,8 +180,8 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     const body = request.body as { projectId?: string; address?: string; name?: string; origins?: string[]; inputToken?: string; outputToken?: string; slippageBps?: number; primaryColor?: string };
     if (!body.projectId || !body.address) return reply.code(400).send({ error: "projectId and address are required." });
     try {
-      store.assertRole(body.projectId, body.address, ["owner", "admin", "editor"]);
-      const widget = store.saveWidget({
+      await store.assertRole(body.projectId, body.address, ["owner", "admin", "editor"]);
+      const widget = await store.saveWidget({
         projectId: body.projectId,
         name: body.name || "Purchase widget",
         primaryColor: body.primaryColor || "#39E8B4",
@@ -189,7 +203,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
 
   app.get("/v1/widgets/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const widget = store.widgets.get(id);
+    const widget = await store.getWidget(id);
     if (!widget) return reply.code(404).send({ error: "Widget not found." });
     return { widget };
   });
@@ -198,8 +212,8 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     const body = request.body as { projectId?: string; address?: string; mode?: string; inputToken?: string; outputToken?: string; amount?: string; referral?: string };
     if (!body.projectId || !body.address) return reply.code(400).send({ error: "projectId and address are required." });
     try {
-      store.assertRole(body.projectId, body.address, ["owner", "admin", "editor"]);
-      const link = store.createLink({
+      await store.assertRole(body.projectId, body.address, ["owner", "admin", "editor"]);
+      const link = await store.createLink({
         projectId: body.projectId,
         mode: body.mode || "buy",
         inputToken: body.inputToken || "",
@@ -207,7 +221,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
         amount: body.amount || null,
         referral: body.referral || "",
       });
-      store.track(body.projectId, "link_created");
+      await store.track(body.projectId, "link_created");
       return reply.code(201).send({ link, path: `/l/${link.code}`, autoExecute: false });
     } catch (error) {
       return reply.code(403).send({ error: error instanceof Error ? error.message : "Forbidden." });
@@ -216,10 +230,9 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
 
   app.get("/v1/links/:code", async (request, reply) => {
     const { code } = request.params as { code: string };
-    const link = store.links.get(code);
+    const link = await store.visitLink(code);
     if (!link) return reply.code(404).send({ error: "Link not found." });
-    link.visits += 1;
-    store.track(link.projectId, "link_visit");
+    await store.track(link.projectId, "link_visit");
     return { link, autoExecute: false };
   });
 
@@ -228,7 +241,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     try {
       if (!body.address || !body.chainId) throw new Error("Address and chain are required.");
       assertGnoAddress(body.address);
-      const challenge = store.issueChallenge({
+      const challenge = await store.issueChallenge({
         address: body.address,
         chainId: body.chainId,
         domain: new URL(origin).host,
@@ -251,25 +264,24 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       return reply.code(400).send({ error: "Address, chain, message, and proof are required." });
     }
     const nonce = /Nonce: ([a-f0-9]{32})/.exec(body.message)?.[1];
-    const challenge = nonce ? store.challenges.get(nonce) : undefined;
+    const challenge = nonce ? await store.getChallenge(nonce) : null;
     if (!challenge || challenge.used || challenge.expiresAt <= Date.now() || challenge.address !== body.address || challenge.chainId !== body.chainId) {
       return reply.code(401).send({ error: "The sign-in challenge does not match this address, chain, or message." });
     }
-    const sdk = await import("@adena-wallet/sdk");
-    const ok = await sdk.verifyArbitrarySignature(body.proof as Parameters<typeof sdk.verifyArbitrarySignature>[0], {
+    const ok = await verifyAdenaProof(body.proof as Parameters<typeof verifyAdenaProof>[0], {
       signer: body.address,
       chainId: body.chainId,
       data: body.message,
     });
     if (!ok) return reply.code(401).send({ error: "The signature does not prove ownership of this address." });
-    store.consumeChallenge(nonce!);
-    const session = store.openSession({ address: body.address, chainId: body.chainId, expiresAt: Date.now() + 12 * 60 * 60 * 1000 });
-    reply.setCookie("gnoport_session", session.id, { httpOnly: true, sameSite: "lax", path: "/" });
+    await store.consumeChallenge(nonce!);
+    const session = await store.openSession({ address: body.address, chainId: body.chainId, expiresAt: Date.now() + 12 * 60 * 60 * 1000 });
+    reply.setCookie("velport_session", session.id, { httpOnly: true, sameSite: "lax", path: "/" });
     return { authenticated: true, address: body.address, chainId: body.chainId };
   });
 
   app.post("/v1/transactions/prepare", async (request, reply) => {
-    if (process.env.GNOPORT_DISABLE_EXECUTION === "1") {
+    if (executionDisabled()) {
       return reply.code(423).send({ error: "New transaction preparation is disabled by the operator switch. Existing assets are not frozen." });
     }
     const body = request.body as { chainId?: string; kind?: string; projectId?: string };
@@ -278,7 +290,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     if (!network?.featureFlags.executionEnabled) {
       return reply.code(409).send({ error: network?.featureFlags.reason ?? "Execution is disabled." });
     }
-    const intent = store.recordIntent({
+    const intent = await store.recordIntent({
       projectId: body.projectId ?? null,
       chainId: body.chainId,
       hash: null,
@@ -293,7 +305,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
   app.post("/v1/transactions/:id/hash", async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = request.body as { hash?: string; confirmed?: boolean };
-    const intent = store.intents.get(id);
+    const intent = await store.getIntent(id);
     if (!intent) return reply.code(404).send({ error: "Intent not found." });
     if (intent.hash && body.hash && intent.hash !== body.hash) {
       return reply.code(409).send({ error: "This intent already has a different hash. It will not be replaced." });
@@ -301,7 +313,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     intent.hash = body.hash ?? intent.hash;
     intent.status = body.confirmed ? "confirmed" : "submitted";
     if (body.confirmed && intent.projectId) {
-      const project = store.projects.get(intent.projectId);
+      const project = await store.getProject(intent.projectId);
       const decision = attributeTransaction({
         projectId: intent.projectId,
         intentProjectId: intent.projectId,
@@ -314,22 +326,23 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
         internalTest: false,
       });
       if (decision.countAsAdoption) intent.counted = true;
+      await store.saveIntent(intent);
       return { intent, attribution: decision, project: project?.slug ?? null };
     }
+    await store.saveIntent(intent);
     return { intent, attribution: null };
   });
 
   app.get("/v1/analytics/projects/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const project = store.projects.get(id);
+    const project = await store.getProject(id);
     if (!project) return reply.code(404).send({ error: "Project not found." });
-    const events = store.events.filter((event) => event.projectId === id);
-    const confirmed = [...store.intents.values()].filter((intent) => intent.projectId === id && intent.status === "confirmed" && intent.counted);
+    const analytics = await store.projectAnalytics(id);
     return {
       projectId: id,
       verification: project.verification,
-      events: events.length,
-      confirmedAttributed: confirmed.length,
+      events: analytics.events,
+      confirmedAttributed: analytics.confirmedAttributed,
       note: "Wallet addresses are not unique humans. Local and demo activity is excluded.",
     };
   });
@@ -338,10 +351,9 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     const body = request.body as { projectId?: string; address?: string; url?: string };
     if (!body.projectId || !body.address || !body.url) return reply.code(400).send({ error: "projectId, address, and url are required." });
     try {
-      store.assertRole(body.projectId, body.address, ["owner", "developer"]);
+      await store.assertRole(body.projectId, body.address, ["owner", "developer"]);
       const url = assertPublicWebhookUrl(body.url);
-      const row = { id: `wh_${store.webhooks.length + 1}`, projectId: body.projectId, url: url.toString() };
-      store.webhooks.push(row);
+      const row = await store.addWebhook(body.projectId, url.toString());
       return reply.code(201).send({ webhook: row, signing: "Payloads are signed when a delivery worker and secret are configured. None are configured in this process." });
     } catch (error) {
       return reply.code(400).send({ error: error instanceof Error ? error.message : "Invalid webhook." });
@@ -363,7 +375,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     return { findings: analyzeToken(body) };
   });
 
-  app.get("/sdk/v1/gnoport.js", async (_, reply) => {
+  app.get("/sdk/v1/velport.js", async (_, reply) => {
     reply.header("content-type", "text/javascript; charset=utf-8");
     reply.header("cache-control", "public, max-age=300");
     return loaderSource(origin);

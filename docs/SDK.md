@@ -3,17 +3,17 @@
 ## HTML
 
 ```html
-<script src="https://YOUR_GNOPORT_DOMAIN/sdk/v1/gnoport.js" defer></script>
-<gnoport-widget project-id="PROJECT_ID" widget-id="WIDGET_ID" theme="dark"></gnoport-widget>
+<script src="https://YOUR_VELPORT_DOMAIN/sdk/v1/velport.js" defer></script>
+<velport-widget project-id="PROJECT_ID" widget-id="WIDGET_ID" theme="dark"></velport-widget>
 ```
 
-Replace the domain after deployment. Locally it is `http://localhost:3000/sdk/v1/gnoport.js`.
+Replace the domain after deployment. Locally it is `http://localhost:3000/sdk/v1/velport.js`.
 
-The loader creates an iframe to `/embed/widget`. It ignores messages whose origin is not the GNOPORT origin.
+The loader creates an iframe to `/embed/widget`. It ignores messages whose origin is not the VELPORT origin.
 
 ## React
 
-`@gnoport/widget-sdk` exports `parseEnvelope`, `signingSession`, and `loaderSource`. A host should pass `projectId` and `widgetId` only. Amounts and recipients are loaded from the stored widget.
+`@velport/widget-sdk` exports `parseEnvelope`, `signingSession`, and `loaderSource`. A host should pass `projectId` and `widgetId` only. Amounts and recipients are loaded from the stored widget.
 
 ## HTTP
 

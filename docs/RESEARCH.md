@@ -68,11 +68,11 @@ Quote calls use min+1 or max-1. A live Onyx call:
 pool.DrySwap("gno.land/r/gnoland/wugnot.wugnot","gno.land/r/gnoswap/gns.GNS",3000,true,"1000000","4295128740")
 ```
 
-returned amount0 `1000000`, amount1 `-4288839`, and no error. The 500-fee pool for that pair returned `GNOSWAP-POOL-005` not found. GNOPORT subtracts the published 15 bps router fee with integer math and refuses execution when simulation fails. Multi-hop execution stays off until `DrySwapRoute` on the router is verified the same way. Pool simulation does not include the router fee by itself.
+returned amount0 `1000000`, amount1 `-4288839`, and no error. The 500-fee pool for that pair returned `GNOSWAP-POOL-005` not found. VELPORT subtracts the published 15 bps router fee with integer math and refuses execution when simulation fails. Multi-hop execution stays off until `DrySwapRoute` on the router is verified the same way. Pool simulation does not include the router fee by itself.
 
 `CreatePool(cur, token0Path, token1Path, fee uint32, sqrtPriceX96 string)` creates a pool. `position.Mint` creates a liquidity position and returns `(uint64, string, string, string)`. Those are different calls. A deployed token is not tradable until a pool route quotes.
 
-`launchpad.CreateProject` is documented on Onyx as callable by the administrator or governance. GNOPORT does not call it as if it were permissionless.
+`launchpad.CreateProject` is documented on Onyx as callable by the administrator or governance. VELPORT does not call it as if it were permissionless.
 
 `gno.land/r/gnoswap/gns.GetDecimals()` was not declared on Onyx. GNS amounts stay in base units.
 
@@ -110,11 +110,11 @@ Live `vm/qeval` on `gnoland-1`, 2026-12-05:
 | `hlbubble.Minimum()` | 200000000 |
 | `hlbubble.Maximum()` | 25000000000 |
 
-The domain in `launch.env.example` (`1198419788`) does not match the live realm. GNOPORT uses the live value.
+The domain in `launch.env.example` (`1198419788`) does not match the live realm. VELPORT uses the live value.
 
 The same `hlgnot.Fee()` call on Onyx returned `InvalidPkgPathError: package not found`. There is no verified testnet bridge.
 
-Help text: gno to Solana waits for a header proof and can wait seven days after a validator change. Solana to gno is credited after two of three signer machines agree, then paid in installments under a meter. A burn below the fee is not paid automatically. GNOPORT does not implement its own bridge signer.
+Help text: gno to Solana waits for a header proof and can wait seven days after a validator change. Solana to gno is credited after two of three signer machines agree, then paid in installments under a meter. A burn below the fee is not paid automatically. VELPORT does not implement its own bridge signer.
 
 ## Wallets
 
@@ -126,7 +126,7 @@ Adena injects `window.adena`. Documented methods used here:
 
 Session accounts return `UNSUPPORTED_TYPE` for `SignArbitrary`. That is a real limitation, not a bug in the adapter. Source: [Sign arbitrary data](https://docs.adena.app/integrations/transactions/sign-arbitrary-data.md) and [Sign and send](https://docs.adena.app/integrations/transactions/sign-and-send-a-transaction.md), read 2026-12-05.
 
-Adena is not assumed to exist inside a cross-origin iframe. Widgets load an iframe from the GNOPORT origin, and signing stays there.
+Adena is not assumed to exist inside a cross-origin iframe. Widgets load an iframe from the VELPORT origin, and signing stays there.
 
 Solana wallet-standard wallets (Phantom, Solflare, Backpack) are the intended connectors. They are not treated as connected until the page sees the provider.
 
@@ -136,7 +136,7 @@ Solana wallet-standard wallets (Phantom, Solflare, Backpack) are the intended co
 
 - Submissions close 2026-12-18 01:00 UTC.
 - A live testnet deployment, public repository, genuine Gno realm or package, README, and demo video are required.
-- Project names cannot use the "Gno" prefix or official-looking branding. The product name GNOPORT conflicts with that rule and may be disqualified. See `docs/HACKATHON.md`.
+- Project names cannot use the "Gno" prefix or official-looking branding. The product name VELPORT conflicts with that rule and may be disqualified. See `docs/HACKATHON.md`.
 
 ## Licenses
 

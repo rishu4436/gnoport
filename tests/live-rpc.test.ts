@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { gnoEval, gnoStatus } from "@gnoport/gno-client";
-import { quoteExactInSingle } from "@gnoport/gnoswap-adapter";
+import { gnoEval, gnoStatus } from "@velport/gno-client";
+import { quoteExactInSingle } from "@velport/gnoswap-adapter";
 
 const onyx = "https://rpc.onyx.testnets.gno.land:443";
 const mainnet = "https://rpc.gno.land:443";

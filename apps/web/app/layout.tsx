@@ -3,8 +3,8 @@ import "./globals.css";
 import { Frame } from "../src/frame";
 
 export const metadata: Metadata = {
-  title: "GNOPORT — Launch. Connect. Grow.",
-  description: "The gateway to the Gno.land economy. Independent distribution infrastructure for projects, widgets, and liquidity.",
+  title: "VELPORT — Launch. Connect. Grow.",
+  description: "Where projects meet liquidity. VELPORT is independent distribution infrastructure for the Gno.land economy.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

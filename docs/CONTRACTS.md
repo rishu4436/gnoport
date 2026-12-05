@@ -4,7 +4,7 @@
 
 Listed in `docs/RESEARCH.md` and `packages/config/src/contracts.ts`.
 
-## GNOPORT realms
+## VELPORT realms
 
 | Package | Path in repo | Role |
 | --- | --- | --- |

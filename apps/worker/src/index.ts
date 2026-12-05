@@ -1,5 +1,5 @@
-import { getNetwork } from "@gnoport/config";
-import { gnoStatus } from "@gnoport/gno-client";
+import { getNetwork } from "@velport/config";
+import { gnoStatus } from "@velport/gno-client";
 
 export interface TrackedTx {
   chainId: string;
@@ -23,11 +23,11 @@ export async function refreshTransaction(tx: TrackedTx, fetchImpl: typeof fetch 
 }
 
 async function main() {
-  const networkId = process.env.GNOPORT_NETWORK || "onyx-1";
+  const networkId = process.env.VELPORT_NETWORK || process.env.GNOPORT_NETWORK || "onyx-1";
   const network = getNetwork(networkId);
   if (!network) throw new Error(`Unknown network ${networkId}.`);
   const status = await gnoStatus(network.rpc[0]!);
-  console.log(JSON.stringify({ worker: "gnoport", chainId: status.chainId, height: status.height, note: "Submitted hashes stay submitted until the tx endpoint returns code 0." }));
+  console.log(JSON.stringify({ worker: "velport", chainId: status.chainId, height: status.height, note: "Submitted hashes stay submitted until the tx endpoint returns code 0." }));
 }
 
 if (process.argv[1]?.includes("index.ts")) {

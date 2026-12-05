@@ -1,9 +1,9 @@
 {
-  "name": "@gnoport/worker",
+  "name": "@velport/worker",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": { "dev": "tsx src/index.ts", "start": "tsx src/index.ts" },
-  "dependencies": { "@gnoport/config": "0.1.0", "@gnoport/gno-client": "0.1.0" },
+  "dependencies": { "@velport/config": "0.1.0", "@velport/gno-client": "0.1.0" },
   "devDependencies": { "tsx": "^4.20.6" }
 }

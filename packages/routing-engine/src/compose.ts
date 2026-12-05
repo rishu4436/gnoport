@@ -46,6 +46,6 @@ export function composeSolanaToGno(input: {
     legs,
     summary: available
       ? "All three legs have a current quote. Each leg still needs its own signature, and a later failure does not unwind an earlier one."
-      : "The full purchase route is not executable. GNOPORT will not invent the missing leg.",
+      : "The full purchase route is not executable. VELPORT will not invent the missing leg.",
   };
 }

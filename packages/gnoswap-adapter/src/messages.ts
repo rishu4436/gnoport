@@ -1,7 +1,7 @@
-import { GNOSWAP, WUGNOT } from "@gnoport/config";
-import type { SwapQuote } from "@gnoport/transaction-engine";
-import { assertQuoteFresh, rejectCrossNetworkConfig } from "@gnoport/transaction-engine";
-import { assertGnoAddress } from "@gnoport/validation";
+import { GNOSWAP, WUGNOT } from "@velport/config";
+import type { SwapQuote } from "@velport/transaction-engine";
+import { assertQuoteFresh, rejectCrossNetworkConfig } from "@velport/transaction-engine";
+import { assertGnoAddress } from "@velport/validation";
 import { singleHopRoute } from "./routes.js";
 
 export interface VmCall {

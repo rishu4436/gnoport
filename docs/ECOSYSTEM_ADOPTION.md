@@ -12,4 +12,4 @@ The widget uses the same quote engine as the trading page. A Magic Link is `POST
 
 Draft, not sent:
 
-> GNOPORT lets your Gno.land project offer a purchase widget and a shareable link without running a separate exchange. You keep your token and your site. Users sign in their own wallet. If you want the snippet and a test project on Onyx, the docs show the three calls.
+> VELPORT lets your Gno.land project offer a purchase widget and a shareable link without running a separate exchange. You keep your token and your site. Users sign in their own wallet. If you want the snippet and a test project on Onyx, the docs show the three calls.

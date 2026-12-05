@@ -1,5 +1,5 @@
-import { BRIDGE, getNetwork } from "@gnoport/config";
-import { assertGnoAddress, isSolanaAddress, parseBaseUnits } from "@gnoport/validation";
+import { BRIDGE, getNetwork } from "@velport/config";
+import { assertGnoAddress, isSolanaAddress, parseBaseUnits } from "@velport/validation";
 
 export type BridgeAsset = "GNOT" | "BUBBLE";
 
@@ -22,7 +22,7 @@ const TRUST = [
   "Solana to gno.land is credited after two of three operator signers agree, until a Solana proof replaces that path.",
   "A burn below the fee is not paid automatically.",
   "The route is not atomic with any swap before or after it.",
-  "GNOPORT does not operate the bridge and does not custody the locked assets.",
+  "VELPORT does not operate the bridge and does not custody the locked assets.",
 ] as const;
 
 export function quoteBridge(input: {

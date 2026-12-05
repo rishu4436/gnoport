@@ -1,10 +1,10 @@
-# GNOPORT
+# VELPORT
 
 Launch. Connect. Grow.
 
-GNOPORT is distribution infrastructure for the Gno.land economy. People discover projects, request executable quotes, and sign with their own wallets. Founders register a project, generate a reviewed GRC20 package, and embed a purchase widget. GnoSwap remains the liquidity venue.
+VELPORT is distribution infrastructure for the Gno.land economy. People discover projects, request executable quotes, and sign with their own wallets. Founders register a project, generate a reviewed GRC20 package, and embed a purchase widget. GnoSwap remains the liquidity venue.
 
-GNOPORT is an independent product. It is not operated, endorsed, or partnered with Gno.land, GnoSwap, Adena, or the bridge operator.
+VELPORT is an independent product. It is not operated, endorsed, or partnered with Gno.land, GnoSwap, Adena, or the bridge operator.
 
 ## Current capability
 
@@ -34,7 +34,7 @@ Copy `.env.example` if you want Postgres. Without `DATABASE_URL`, the API keeps 
 
 ## Wallets
 
-Adena signs Gno transactions in the browser. GNOPORT never asks for a seed phrase or private key. A transaction hash is submitted until the chain endpoint shows success.
+Adena signs Gno transactions in the browser. VELPORT never asks for a seed phrase or private key. A transaction hash is submitted until the chain endpoint shows success.
 
 ## License
 

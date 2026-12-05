@@ -7,7 +7,7 @@ import {
   formatBaseUnits,
   minimumReceived,
   parseDecimalToBaseUnits,
-} from "@gnoport/validation";
+} from "@velport/validation";
 
 describe("integer amounts", () => {
   it("converts decimals without floating point", () => {

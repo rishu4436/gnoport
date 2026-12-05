@@ -1,5 +1,5 @@
-import { getNetwork } from "@gnoport/config";
-import { parseBaseUnits } from "@gnoport/validation";
+import { getNetwork } from "@velport/config";
+import { parseBaseUnits } from "@velport/validation";
 
 export interface QuoteStep {
   readonly chainId: string;

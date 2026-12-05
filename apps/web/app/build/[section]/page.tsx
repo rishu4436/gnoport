@@ -4,7 +4,7 @@ import { Side } from "../../../src/side";
 
 const COPY: Record<string, { title: string; body: string }> = {
   overview: { title: "Builder overview", body: "One wallet can trade and build. Project roles are enforced by the API." },
-  launch: { title: "Launch Studio", body: "GnoSwap CreateProject is callable by the launchpad administrator or governance. GNOPORT prepares the configuration and does not claim it can bypass that approval." },
+  launch: { title: "Launch Studio", body: "GnoSwap CreateProject is callable by the launchpad administrator or governance. VELPORT prepares the configuration and does not claim it can bypass that approval." },
   liquidity: { title: "Liquidity", body: "Pool creation and position minting use the verified GnoSwap function arguments. A token is tradable only after DrySwap returns an output." },
   campaigns: { title: "Campaigns", body: "Campaign records store a configuration commitment. Impressions are not written on-chain." },
   analytics: { title: "Analytics", body: "Confirmed hashes can be attributed. Unique addresses are not reported as unique people." },

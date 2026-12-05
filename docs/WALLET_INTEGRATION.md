@@ -6,4 +6,4 @@ Gno: Adena, detected as `window.adena`. Connection uses `AddEstablish`. Transact
 
 Solana: wallet-standard providers are the intended path. No private key import exists.
 
-The embed demo is a different origin so Adena is not required to inject into the host page. The iframe is the GNOPORT origin.
+The embed demo is a different origin so Adena is not required to inject into the host page. The iframe is the VELPORT origin.

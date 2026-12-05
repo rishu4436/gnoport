@@ -14,7 +14,7 @@ Source: https://dorahacks.io/hackathon/gnome-tavern/detail read on 2026-12-05.
 
 The page says project names cannot use the "Gno" prefix or branding that implies an official connection. Projects that do may be disqualified.
 
-The product in this repository is named GNOPORT because that is the name in the product directive. The interface says it is independent and not endorsed. The submission name should still be changed before the form is sent if the founder wants to avoid that rule. This file does not supply text to paste into the DoraHacks form.
+The application brand is VELPORT. That name does not use the "Gno" prefix. The GitHub repository remains `rishu4436/gnoport`. A nearby product named Veilport exists; see `docs/BRAND.md`. This file does not supply text to paste into the DoraHacks form.
 
 ## Not done
 
