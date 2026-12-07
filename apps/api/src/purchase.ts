@@ -63,46 +63,43 @@ export async function createWidgetQuote(input: {
   if (input.client.chainId && input.client.chainId !== project.chainId) {
     return { status: 400, body: { error: "The host cannot change the project chain." } };
   }
-  let amount = "";
+  return createPurchaseQuote({
+    store: input.store, widgetId: widget.id, projectId: project.id, chainId: project.chainId,
+    tokenIn: widget.inputToken, tokenOut: widget.outputToken, fee: widget.fee,
+    slippageBps: widget.slippageBps, wrapNative: widget.wrapNative, amountIn: input.amountIn,
+    parentOrigin: input.parentOrigin, quoteSwap: input.quoteSwap, nowMs: input.nowMs,
+  });
+}
+
+export async function createPurchaseQuote(input: QuoteRequest & {
+  store: ProductStore;
+  widgetId: string;
+  projectId: string | null;
+  wrapNative: boolean;
+  parentOrigin: string;
+  referral?: string;
+  quoteSwap?: QuoteSwap;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
   try {
-    amount = parseBaseUnits(input.amountIn).toString();
+    const amount = parseBaseUnits(input.amountIn).toString();
+    const quoteSwap = input.quoteSwap ?? quoteExactInSingle;
+    const quote = await quoteSwap({
+      chainId: input.chainId, tokenIn: input.tokenIn, tokenOut: input.tokenOut,
+      amountIn: amount, fee: input.fee, slippageBps: input.slippageBps, nowMs: input.nowMs,
+    });
+    if (!quote.executable) return { status: 409, body: { error: quote.reason, quote } };
+    const bound = await input.store.saveBoundQuote({
+      widgetId: input.widgetId, projectId: input.projectId, chainId: input.chainId,
+      inputToken: input.tokenIn, outputToken: input.tokenOut, fee: input.fee,
+      amountIn: amount, expectedOutput: quote.expectedOutput, minimumOutput: quote.minimumOutput,
+      route: singleHopRoute(input.tokenIn, input.tokenOut, input.fee),
+      slippageBps: input.slippageBps, expiresAt: Date.parse(quote.expiresAt),
+      parentOrigin: input.parentOrigin, wrapNative: input.wrapNative, referral: input.referral,
+    });
+    return { status: 201, body: { quote: bound } };
   } catch (error) {
-    return { status: 400, body: { error: error instanceof Error ? error.message : "Invalid amount." } };
+    return { status: 400, body: { error: error instanceof Error ? error.message : "Quote unavailable." } };
   }
-  const quoteSwap = input.quoteSwap ?? quoteExactInSingle;
-  const quote = await quoteSwap({
-    chainId: project.chainId,
-    tokenIn: widget.inputToken,
-    tokenOut: widget.outputToken,
-    amountIn: amount,
-    fee: widget.fee,
-    slippageBps: widget.slippageBps,
-    nowMs: input.nowMs,
-  });
-  if (!quote.executable) return { status: 409, body: { error: quote.reason, quote } };
-  const bound = await input.store.saveBoundQuote({
-    widgetId: widget.id,
-    projectId: project.id,
-    chainId: project.chainId,
-    inputToken: widget.inputToken,
-    outputToken: widget.outputToken,
-    fee: widget.fee,
-    amountIn: amount,
-    expectedOutput: quote.expectedOutput,
-    minimumOutput: quote.minimumOutput,
-    route: singleHopRoute(widget.inputToken, widget.outputToken, widget.fee),
-    slippageBps: widget.slippageBps,
-    expiresAt: Date.parse(quote.expiresAt),
-    parentOrigin: input.parentOrigin,
-    wrapNative: widget.wrapNative,
-  });
-  return {
-    status: 201,
-    body: {
-      quote: bound,
-      locked: { inputToken: bound.inputToken, outputToken: bound.outputToken, amountIn: bound.amountIn, minimumOutput: bound.minimumOutput },
-    },
-  };
 }
 
 function asSwapQuote(bound: BoundQuote): SwapQuote {
@@ -137,14 +134,14 @@ function asSwapQuote(bound: BoundQuote): SwapQuote {
 
 export async function prepareWidgetPurchase(input: {
   store: ProductStore;
-  widgetId: string;
+  widgetId?: string;
   quoteId: string;
   caller: string;
   client: PurchaseClient;
   nowMs?: number;
 }): Promise<{ status: number; body: Record<string, unknown> }> {
   const bound = await input.store.getBoundQuote(input.quoteId);
-  if (!bound || bound.widgetId !== input.widgetId) return { status: 404, body: { error: "Quote not found." } };
+  if (!bound || (input.widgetId !== undefined && bound.widgetId !== input.widgetId)) return { status: 404, body: { error: "Quote not found." } };
   if (bound.consumed) return { status: 409, body: { error: "This quote was already submitted." } };
   const now = input.nowMs ?? Date.now();
   if (bound.expiresAt <= now) return { status: 409, body: { error: "This quote has expired. Request a new one." } };
@@ -164,60 +161,49 @@ export async function prepareWidgetPurchase(input: {
     return { status: 409, body: { error: network?.featureFlags.reason ?? "Execution is disabled." } };
   }
   const deadlineUnix = Math.floor(now / 1000) + 10 * 60;
-  let messages: VmCall[];
-  try {
-    messages = buildPurchaseMessages({
+  let messages: VmCall[] = [];
+  if (!bound.intentId) {
+    try {
+      messages = buildPurchaseMessages({
+        caller, quote: asSwapQuote(bound), route: bound.route, fee: bound.fee,
+        deadlineUnix, referrer: "", nowMs: now, wrapNative: bound.wrapNative,
+      });
+    } catch (error) {
+      return { status: 409, body: { error: error instanceof Error ? error.message : "The quote cannot be prepared." } };
+    }
+  }
+  const intent = bound.intentId ? await input.store.getIntent(bound.intentId) : await input.store.bindQuoteIntent(bound.id, {
+    projectId: bound.projectId,
+    chainId: bound.chainId,
+    hash: null,
+    status: "awaiting_signature",
+    kind: bound.widgetId === "trade" ? "trade" : bound.widgetId.startsWith("link:") ? "link_purchase" : "widget_purchase",
+    environment: network.environment === "mainnet" ? "mainnet" : network.environment === "testnet" ? "testnet" : "local",
+    referral: bound.referral ?? null,
+    expectation: {
       caller,
-      quote: asSwapQuote(bound),
-      route: bound.route,
-      fee: bound.fee,
       deadlineUnix,
-      referrer: "",
-      nowMs: now,
-      wrapNative: bound.wrapNative,
-    });
-  } catch (error) {
-    return { status: 409, body: { error: error instanceof Error ? error.message : "The quote cannot be prepared." } };
+      memo: `VELPORT ${bound.id}`,
+      calls: messages.map(({ value }) => ({ pkgPath: value.pkg_path, func: value.func, args: [...value.args], send: value.send })),
+    },
+  });
+  const saved = intent?.expectation;
+  if (!intent || !saved || intent.hash || saved.caller !== caller) {
+    return { status: 409, body: { error: "This quote is already bound to another purchase. Request a new quote." } };
   }
-  let intentId = bound.intentId;
-  if (!intentId) {
-    const intent = await input.store.recordIntent({
-      projectId: bound.projectId,
-      chainId: bound.chainId,
-      hash: null,
-      status: "awaiting_signature",
-      kind: "widget_purchase",
-      environment: network.environment === "mainnet" ? "mainnet" : network.environment === "testnet" ? "testnet" : "local",
-      referral: null,
-      expectation: {
-        caller,
-        calls: messages.map((message) => ({
-          pkgPath: message.value.pkg_path,
-          func: message.value.func,
-          args: [...message.value.args],
-          send: message.value.send,
-        })),
-      },
-    });
-    intentId = intent.id;
-    bound.intentId = intentId;
-    await input.store.saveBoundQuoteRow(bound);
-  }
-  const intent = await input.store.getIntent(intentId);
+  const savedDeadline = saved.deadlineUnix ?? Number(saved.calls.at(-1)?.args[6]);
+  if (!savedDeadline || savedDeadline * 1000 <= now) return { status: 409, body: { error: "The saved transaction expired. Request a new quote." } };
   return {
     status: 200,
     body: {
       intent,
-      messages,
-      deadlineUnix,
+      messages: saved.calls.map((call) => ({
+        type: "/vm.m_call", value: { caller: saved.caller, send: call.send, pkg_path: call.pkgPath, func: call.func, args: call.args },
+      })),
+      memo: saved.memo ?? `VELPORT ${intent.id}`,
+      deadlineUnix: savedDeadline,
       networkInfo: { chainId: network.chainId, rpcUrl: network.rpc[0] ?? "" },
-      locked: {
-        inputToken: bound.inputToken,
-        outputToken: bound.outputToken,
-        amountIn: bound.amountIn,
-        minimumOutput: bound.minimumOutput,
-        caller,
-      },
+      locked: { inputToken: bound.inputToken, outputToken: bound.outputToken, amountIn: bound.amountIn, minimumOutput: bound.minimumOutput, caller },
     },
   };
 }

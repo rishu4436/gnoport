@@ -1,4 +1,8 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { encodeSecp256k1Pubkey, pubkeyToAddress } from "@cosmjs/amino";
+import { Secp256k1, sha256 } from "@cosmjs/crypto";
+import { toBase64, toUtf8 } from "@cosmjs/encoding";
+import { prepareWidgetPurchase } from "../apps/api/src/purchase.js";
 import { createServer } from "../apps/api/src/server.js";
 import { MemoryStore } from "@velport/database";
 import type { QuoteRequest } from "@velport/gnoswap-adapter";
@@ -6,6 +10,11 @@ import type { SwapQuote } from "@velport/transaction-engine";
 
 const store = new MemoryStore();
 const app = await createServer({ store, origin: "http://localhost:3000" });
+const owner = "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5";
+const other = "g1ffzxha57dh0qgv9ma5v393ur0zexfvp6lsjpae";
+const asWallet = (address: string) => ({
+  cookie: `velport_session=${store.openSession({ address, chainId: "onyx-1", expiresAt: Date.now() + 60_000 }).id}`,
+});
 
 describe("API", () => {
   afterAll(async () => {
@@ -18,10 +27,15 @@ describe("API", () => {
     expect(response.json()).toMatchObject({ ok: true, executionFeeBps: 0 });
   });
 
-  it("registers a project and isolates widget edits", async () => {
+  it("registers a project and authorizes widget writes using the verified session", async () => {
+    const unauthenticated = await app.inject({
+      method: "POST", url: "/v1/projects", payload: { name: "Denied", ownerAddress: owner, chainId: "onyx-1" },
+    });
+    expect(unauthenticated.statusCode).toBe(401);
     const created = await app.inject({
       method: "POST",
       url: "/v1/projects",
+      headers: asWallet(owner),
       payload: {
         name: "Harbor",
         ownerAddress: "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5",
@@ -36,21 +50,39 @@ describe("API", () => {
     const denied = await app.inject({
       method: "POST",
       url: "/v1/widgets",
-      payload: { projectId: project.id, address: "g1ffzxha57dh0qgv9ma5v393ur0zexfvp6lsjpae", origins: ["https://example.com"] },
+      headers: asWallet(other),
+      payload: { projectId: project.id, address: owner, origins: ["https://example.com"] },
     });
     expect(denied.statusCode).toBe(403);
     const widget = await app.inject({
       method: "POST",
       url: "/v1/widgets",
-      payload: { projectId: project.id, address: project.ownerAddress, origins: ["https://harbor.example"] },
+      headers: asWallet(owner),
+      payload: { projectId: project.id, origins: ["https://harbor.example"] },
     });
     expect(widget.statusCode).toBe(201);
     const link = await app.inject({
       method: "POST",
       url: "/v1/links",
+      headers: asWallet(owner),
       payload: { projectId: project.id, address: project.ownerAddress, mode: "buy" },
     });
     expect(link.json().autoExecute).toBe(false);
+
+    const registry = await app.inject({
+      method: "POST", url: "/v1/builder/prepare", headers: asWallet(owner),
+      payload: { action: "registry", projectId: project.id, tokenPath: "gno.land/r/harbor/token" },
+    });
+    expect(registry.statusCode).toBe(200);
+    expect(registry.json().messages.map((item: { value: { func: string } }) => item.value.func)).toEqual(["Create", "RegisterToken"]);
+
+    const distribution = await app.inject({
+      method: "POST", url: "/v1/builder/prepare", headers: asWallet(owner),
+      payload: { action: "distribution", supply: "100", days: 30, cliff: 0, elapsed: 0,
+        allocations: `${other},100`, token: "gno.land/r/harbor/token.HBR" },
+    });
+    expect(distribution.statusCode).toBe(200);
+    expect(distribution.json().messages[0].value).toMatchObject({ caller: owner, func: "Transfer", args: [other, "100"] });
   });
 
   it("rejects a sign-in proof that is not a real Adena signature", async () => {
@@ -73,6 +105,29 @@ describe("API", () => {
     expect(verify.statusCode).toBe(401);
   });
 
+  it("accepts a canonical wallet proof once and uses its session on builder writes", async () => {
+    const privateKey = new Uint8Array(32).fill(7);
+    const publicKey = Secp256k1.compressPubkey((await Secp256k1.makeKeypair(privateKey)).pubkey);
+    const address = pubkeyToAddress(encodeSecp256k1Pubkey(publicKey), "g");
+    const challenge = await app.inject({ method: "POST", url: "/v1/auth/challenge", payload: { address, chainId: "onyx-1" } });
+    const { message } = challenge.json();
+    const signed = {
+      account_number: "0", chain_id: "onyx-1", fee: { amount: [], gas: "0" }, memo: "",
+      msgs: [{ type: "sign/MsgSignData", value: { data: toBase64(toUtf8(message)), signer: address } }], sequence: "0",
+    };
+    const signature = await Secp256k1.createSignature(sha256(toUtf8(JSON.stringify(signed))), privateKey);
+    const proof = { signed, signature: { pubKey: { typeUrl: "/tm.PubKeySecp256k1", value: toBase64(publicKey) }, signature: toBase64(signature.toFixedLength().slice(0, 64)) } };
+    const payload = { address, chainId: "onyx-1", message, proof };
+    const verified = await app.inject({ method: "POST", url: "/v1/auth/verify", payload });
+    expect(verified.statusCode).toBe(200);
+    expect(verified.cookies[0]?.name).toBe("velport_session");
+    const reused = await app.inject({ method: "POST", url: "/v1/auth/verify", payload });
+    expect(reused.statusCode).toBe(401);
+    const cookie = `velport_session=${verified.cookies[0]?.value}`;
+    const saved = await app.inject({ method: "POST", url: "/v1/projects", headers: { cookie }, payload: { name: "Session project" } });
+    expect(saved.json().project.ownerAddress).toBe(address);
+  });
+
   it("blocks private webhook destinations", async () => {
     const project = store.createProject({
       name: "Webhook",
@@ -88,6 +143,7 @@ describe("API", () => {
     const response = await app.inject({
       method: "POST",
       url: "/v1/webhooks",
+      headers: asWallet(owner),
       payload: { projectId: project.id, address: project.ownerAddress, url: "https://127.0.0.1/hook" },
     });
     expect(response.statusCode).toBe(400);
@@ -208,6 +264,15 @@ describe("locked widget purchase", () => {
       payload: { quoteId, caller },
     });
     expect(again.json().intent.id).toBe(body.intent.id);
+    const afterDelay = await prepareWidgetPurchase({
+      store: purchaseStore, widgetId: widget.id, quoteId, caller, client: {}, nowMs: Date.now() + 3_000,
+    });
+    expect(afterDelay.status).toBe(200);
+    expect(afterDelay.body.messages).toEqual(body.messages);
+    const secondCaller = await prepareWidgetPurchase({
+      store: purchaseStore, widgetId: widget.id, quoteId, caller: owner, client: {},
+    });
+    expect(secondCaller.status).toBe(409);
     const submitted = await purchaseApp.inject({
       method: "POST",
       url: `/v1/transactions/${body.intent.id}/hash`,

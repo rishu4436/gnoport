@@ -1,135 +1,119 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
-import { api } from "../../src/client";
-
-function walletDetail(type: string | undefined): string {
-  if (type === "SIGN_REJECTED" || type === "TRANSACTION_REJECTED" || type === "failure") return "The wallet request was rejected. Nothing was broadcast.";
-  if (type === "NOT_CONNECTED") return "Connect Adena before requesting a signature.";
-  if (!type) return "Adena did not return a transaction hash.";
-  return `The wallet did not return a usable result (${type}).`;
-}
+import { Suspense, useEffect, useState } from "react";
+import { post } from "../../src/client";
+import { broadcast, walletAccount } from "../../src/wallet";
 
 interface Prepared {
   intent: { id: string };
   messages: { type: string; value: { func: string; pkg_path: string; args: string[]; send: string } }[];
+  memo: string;
   deadlineUnix: number;
   networkInfo: { chainId: string; rpcUrl: string };
   locked: { inputToken: string; outputToken: string; amountIn: string; minimumOutput: string; caller: string };
 }
 
-interface AdenaAccount {
-  status?: string;
-  type?: string;
-  data?: { address?: string };
-}
-
-function addressFrom(account: AdenaAccount | null): string {
-  return account?.data?.address ?? "";
-}
-
-function chainHash(value: string): string {
-  const trimmed = value.trim();
-  if (/^[0-9a-fA-F]{64}$/.test(trimmed)) return trimmed.toLowerCase();
-  try {
-    const bytes = Uint8Array.from(atob(trimmed), (char) => char.charCodeAt(0));
-    if (bytes.length !== 32) return "";
-    return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  } catch {
-    return "";
-  }
+interface Tracking {
+  id: string;
+  hash: string;
+  status: string;
 }
 
 function SignBody() {
   const params = useSearchParams();
-  const widgetId = params.get("widget") ?? "";
+  const widgetId = params.get("widget");
   const quoteId = params.get("quote") ?? "";
   const [prepared, setPrepared] = useState<Prepared | null>(null);
-  const [result, setResult] = useState("Connect Adena. This page loads the quote from VELPORT. Address and amount fields in the URL are ignored.");
-  const ignored = ["token", "amount", "recipient", "minimum"].filter((key) => params.has(key));
+  const [tracking, setTracking] = useState<Tracking | null>(null);
+  const [posted, setPosted] = useState(false);
+  const [result, setResult] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  async function connectAndPrepare() {
-    const adena = (window as unknown as { adena?: { GetAccount: () => Promise<AdenaAccount> } }).adena;
-    if (!adena) {
-      setResult("Adena was not detected. Open this page in a browser where the extension is installed.");
-      return;
-    }
-    const account = await adena.GetAccount();
-    const caller = addressFrom(account);
-    if (!caller) {
-      setResult(walletDetail(account.type));
-      return;
-    }
+  useEffect(() => {
+    if (!quoteId) return;
     try {
-      const body = await api<Prepared>(`/v1/widgets/${widgetId}/prepare`, {
-        method: "POST",
-        body: JSON.stringify({ quoteId, caller }),
+      const entry = sessionStorage.getItem(`velport-purchase:${quoteId}`);
+      if (entry) setTracking(JSON.parse(entry) as Tracking);
+    } catch {
+      // Tracking still works while this window remains open.
+    }
+  }, [quoteId]);
+
+  useEffect(() => {
+    if (!tracking || tracking.status === "confirmed" || tracking.status === "failed") return;
+    let active = true;
+    const timer = setInterval(() => {
+      void (async () => {
+        if (!posted) {
+          await post(`/v1/transactions/${tracking.id}/hash`, { hash: tracking.hash });
+          if (active) setPosted(true);
+        }
+        const response = await post<{ intent: { status: string }; matchReason: string }>(`/v1/transactions/${tracking.id}/refresh`);
+        if (active && ["confirmed", "failed"].includes(response.intent.status)) {
+          setTracking({ ...tracking, status: response.intent.status });
+          try { sessionStorage.removeItem(`velport-purchase:${quoteId}`); } catch {}
+          setResult(response.matchReason);
+        }
+      })().catch(() => {
+        if (active) setResult("Tracking will retry. Keep the hash for your records.");
       });
-      if (body.locked.caller !== caller) {
-        setResult("The prepared caller does not match the connected account.");
+    }, 4000);
+    return () => { active = false; clearInterval(timer); };
+  }, [posted, quoteId, tracking]);
+
+  async function action(sign: boolean) {
+    setBusy(true);
+    setResult("");
+    try {
+      const caller = await walletAccount(!sign);
+      if (!sign) {
+        const path = widgetId ? `/v1/widgets/${encodeURIComponent(widgetId)}/prepare` : "/v1/purchase/prepare";
+        setPrepared(await post<Prepared>(path, { quoteId, caller }));
         return;
       }
-      setPrepared(body);
-      setResult("Review the calls below. Rejecting the wallet request broadcasts nothing.");
+      if (!prepared || caller !== prepared.locked.caller) throw new Error("The wallet changed. Open a fresh quote for this account.");
+      if (prepared.deadlineUnix * 1000 <= Date.now()) throw new Error("The signing deadline passed. Request another quote.");
+      const hash = await broadcast({ messages: prepared.messages, memo: prepared.memo, networkInfo: prepared.networkInfo });
+      const submitted = { id: prepared.intent.id, hash, status: "submitted" };
+      setTracking(submitted);
+      try { sessionStorage.setItem(`velport-purchase:${quoteId}`, JSON.stringify(submitted)); } catch {}
+      await post(`/v1/transactions/${prepared.intent.id}/hash`, { hash });
+      setPosted(true);
     } catch (error) {
-      setResult(error instanceof Error ? error.message : "Preparation failed.");
+      setResult(error instanceof Error ? error.message : "Wallet request failed.");
+    } finally {
+      setBusy(false);
     }
-  }
-
-  async function sign() {
-    if (!prepared) return;
-    const adena = (window as unknown as {
-      adena?: {
-        GetAccount: () => Promise<AdenaAccount>;
-        DoContract: (tx: unknown) => Promise<{ status?: string; type?: string; data?: { hash?: string } }>;
-      };
-    }).adena;
-    if (!adena) {
-      setResult("Adena was not detected.");
-      return;
-    }
-    const again = addressFrom(await adena.GetAccount());
-    if (again !== prepared.locked.caller) {
-      setPrepared(null);
-      setResult("The account changed. Request a new review before signing.");
-      return;
-    }
-    const response = await adena.DoContract({
-      messages: prepared.messages,
-      memo: `VELPORT ${prepared.intent.id}`,
-      networkInfo: prepared.networkInfo,
-    });
-    const rawHash = response.data?.hash ?? "";
-    const hash = chainHash(rawHash);
-    if (!hash) {
-      setResult(rawHash ? `Adena returned ${rawHash}, which is not a 32-byte chain hash. Nothing was recorded.` : walletDetail(response.type ?? response.status));
-      return;
-    }
-    await api(`/v1/transactions/${prepared.intent.id}/hash`, { method: "POST", body: JSON.stringify({ hash }) });
-    const refreshed = await api<{ chainStatus: string }>(`/v1/transactions/${prepared.intent.id}/refresh`, { method: "POST", body: "{}" });
-    setResult(`Hash ${hash}\nChain status: ${refreshed.chainStatus}\nA submitted hash is not a completed purchase until the status is confirmed.`);
   }
 
   return (
-    <div className="page">
-      <p className="kicker">VELPORT signing</p>
-      <h1>Review purchase</h1>
-      {ignored.length > 0 ? <p className="warning">Ignored URL fields: {ignored.join(", ")}.</p> : null}
-      <div className="actions">
-        <button className="btn" type="button" onClick={() => void connectAndPrepare()}>Connect and review</button>
-        <button className="btn-ghost" type="button" disabled={!prepared} onClick={() => void sign()}>Sign in Adena</button>
-      </div>
-      {prepared ? (
-        <pre className="num" style={{ whiteSpace: "pre-wrap" }}>
-          {`Chain ${prepared.networkInfo.chainId}\nCaller ${prepared.locked.caller}\nPay ${prepared.locked.amountIn}\n${prepared.locked.inputToken}\nMinimum ${prepared.locked.minimumOutput}\n${prepared.locked.outputToken}\nDeadline ${prepared.deadlineUnix}\n\n${prepared.messages.map((message) => `${message.value.func} ${message.value.pkg_path}`).join("\n")}`}
-        </pre>
-      ) : null}
-      <p className="lede">{result}</p>
+    <div className="page narrow-page">
+      <section className="panel">
+        <span className="network-badge"><i /> Onyx testnet</span>
+        <h1 className="section-title">Review purchase</h1>
+        {prepared && <dl className="details">
+          <div><dt>You pay</dt><dd>{prepared.locked.amountIn} · {prepared.locked.inputToken.split(".").at(-1)}</dd></div>
+          <div><dt>Minimum received</dt><dd>{prepared.locked.minimumOutput} · {prepared.locked.outputToken.split(".").at(-1)}</dd></div>
+          <div><dt>Signing wallet</dt><dd className="break">{prepared.locked.caller}</dd></div>
+          <div><dt>Calls</dt><dd>{prepared.messages.map(({ value }) => value.func).join(" → ")}</dd></div>
+          <div><dt>Units</dt><dd>Base units</dd></div>
+        </dl>}
+        {tracking
+          ? <div className="status-card" role="status">
+              <strong>{tracking.status === "confirmed" ? "Purchase confirmed" : tracking.status === "failed" ? "Purchase could not be confirmed" : "Submitted to Onyx"}</strong>
+              <p><a className="text-link break" href={`https://gnoscan.io/transactions/details?chainId=onyx-1&txhash=${tracking.hash}`} target="_blank" rel="noreferrer">{tracking.hash}</a></p>
+            </div>
+          : <button className="btn full" disabled={busy || !quoteId} onClick={() => void action(Boolean(prepared))}>
+              {busy ? "Waiting for Adena…" : prepared ? "Sign in Adena" : "Connect and review"}
+            </button>}
+        {!quoteId && <p className="warning">Open a live quote before reviewing a purchase.</p>}
+        {result && <p className={tracking?.status === "confirmed" ? "ok" : "warning"} role="status">{result}</p>}
+      </section>
     </div>
   );
 }
 
 export default function SignPage() {
-  return <Suspense fallback={<p className="page">Loading the review…</p>}><SignBody /></Suspense>;
+  return <Suspense fallback={<p className="page">Loading review…</p>}><SignBody /></Suspense>;
 }

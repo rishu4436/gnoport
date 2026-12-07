@@ -1,9 +1,9 @@
-export default async function BuyPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  return (
-    <div className="page">
-      <h1>Buy {slug}</h1>
-      <p className="lede">Hosted purchase page. Quotes are requested from the API. An empty liquidity route stays disabled.</p>
-    </div>
-  );
+import { PublicProject } from "../../../src/public-project";
+
+export default async function BuyPage({ params, searchParams }: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ widget?: string | string[] }>;
+}) {
+  const [{ slug }, { widget }] = await Promise.all([params, searchParams]);
+  return <PublicProject slug={slug} widgetId={typeof widget === "string" ? widget : undefined} buy />;
 }

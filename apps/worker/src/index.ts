@@ -1,5 +1,8 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { getNetwork } from "@velport/config";
-import { gnoStatus, readTransaction } from "@velport/gno-client";
+import { openStore, PostgresStore } from "@velport/database";
+import { readTransaction } from "@velport/gno-client";
+import { reconcileIntent } from "../../api/src/reconcile.js";
 
 export interface TrackedTx {
   chainId: string;
@@ -8,21 +11,35 @@ export interface TrackedTx {
 }
 
 export async function refreshTransaction(tx: TrackedTx, fetchImpl: typeof fetch = fetch): Promise<TrackedTx> {
-  const network = getNetwork(tx.chainId);
-  if (!network || network.rpc.length === 0) return { ...tx, status: "unknown" };
-  const status = await readTransaction(network.rpc[0]!, tx.hash, fetchImpl);
-  return { ...tx, status };
+  const rpc = getNetwork(tx.chainId)?.rpc[0];
+  if (!rpc) return { ...tx, status: "unknown" };
+  return { ...tx, status: await readTransaction(rpc, tx.hash, fetchImpl) };
 }
 
 async function main() {
-  const networkId = process.env.VELPORT_NETWORK || process.env.GNOPORT_NETWORK || "onyx-1";
-  const network = getNetwork(networkId);
-  if (!network) throw new Error(`Unknown network ${networkId}.`);
-  const status = await gnoStatus(network.rpc[0]!);
-  console.log(JSON.stringify({ worker: "velport", chainId: status.chainId, height: status.height, note: "Submitted hashes stay submitted until the chain result is a success." }));
+  const store = await openStore();
+  if (!(store instanceof PostgresStore)) throw new Error("The reconciliation worker needs the same DATABASE_URL as the API.");
+  const stop = new AbortController();
+  process.once("SIGTERM", () => stop.abort());
+  process.once("SIGINT", () => stop.abort());
+  let after = "";
+  try {
+    while (!stop.signal.aborted) {
+      const pending = await store.listSubmittedIntents(25, after);
+      await Promise.allSettled(pending.map((intent) => reconcileIntent(store, intent))).then((results) => {
+        for (const [index, result] of results.entries()) {
+          if (result.status === "rejected") console.error("Reconciliation failed", pending[index]?.id, result.reason);
+        }
+      });
+      after = pending.length === 25 ? pending.at(-1)!.id : "";
+      await delay(after ? 1_000 : 12_000, undefined, { signal: stop.signal }).catch(() => {});
+    }
+  } finally {
+    await store.close();
+  }
 }
 
-if (process.argv[1]?.includes("index.ts")) {
+if (process.argv[1]?.endsWith("/index.ts")) {
   main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

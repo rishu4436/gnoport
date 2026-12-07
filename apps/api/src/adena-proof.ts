@@ -1,6 +1,6 @@
 import { encodeSecp256k1Pubkey, pubkeyToAddress } from "@cosmjs/amino";
 import { Secp256k1, Secp256k1Signature, sha256 } from "@cosmjs/crypto";
-import { fromBase64, fromBech32, toBase64, toUtf8 } from "@cosmjs/encoding";
+import { fromBase64, toBase64, toUtf8 } from "@cosmjs/encoding";
 
 const MESSAGE_TYPE = "sign/MsgSignData";
 const PUBKEY_TYPE = "/tm.PubKeySecp256k1";
@@ -66,8 +66,7 @@ export async function verifyAdenaProof(proof: ArbitraryProof, expected: { signer
     const signatureText = proof.signature?.signature;
     if (!pubKey || pubKey.typeUrl !== PUBKEY_TYPE || !pubKey.value || !signatureText) return false;
     const publicKey = Secp256k1.compressPubkey(fromBase64(pubKey.value));
-    const prefix = fromBech32(content.signer).prefix;
-    if (pubkeyToAddress(encodeSecp256k1Pubkey(publicKey), prefix) !== content.signer) return false;
+    if (pubkeyToAddress(encodeSecp256k1Pubkey(publicKey), "g") !== content.signer) return false;
     const signature = fromBase64(signatureText);
     if (signature.length !== 64 || !lowS(signature)) return false;
     const signBytes = new TextEncoder().encode(sortedJson(canonicalDoc(content.chainId, content.signer, content.data)));

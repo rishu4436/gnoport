@@ -59,3 +59,14 @@ When a host is authorized:
 - Mainnet execution stays off. `VELPORT_DISABLE_EXECUTION=1` stops new preparation.
 
 Health is `GET /v1/health`.
+
+## Onyx pilot packaging
+
+The pilot stack runs the web app, Fastify API, and reconciliation worker. Set `APP_ORIGIN` to the public HTTPS origin and `DATABASE_URL` to a persistent Postgres database. The API and worker share that database. Keep the database URL in the deployment environment.
+
+Build and start the stack with `docker compose -f infrastructure/docker/compose.pilot.yml up --build -d`. The web listener binds to server loopback. Put the HTTPS reverse proxy in front of it. The browser sends API requests through Next’s same-origin `/api/v1` route. Enable signed webhook delivery by setting `WEBHOOK_SECRET` in the API and worker.
+
+Check `/api/v1/health` on the public web origin before creating the first project. Complete the pilot with a genuine Adena sign-in and a separate-origin purchase signed by a second Onyx wallet. Public hosting and wallet approval require an operator.
+
+
+For Railway or another single-container host, `npm run start:pilot` runs the three application processes together and serves the web app on `PORT`. The API listens on loopback. Give the service the persistent `DATABASE_URL` and its HTTPS `APP_ORIGIN`, or use Railway’s generated service domain. Set `VELPORT_SEED_ONYX_DEMO=1` to add the existing Onyx VPTS demo to Discover and enable `/buy/vpts-onyx`.

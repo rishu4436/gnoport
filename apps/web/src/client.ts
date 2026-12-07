@@ -1,16 +1,16 @@
 export function apiBase(): string {
-  if (typeof window !== "undefined") {
-    return window.localStorage.getItem("velport.api") || process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
-  }
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+  return "/api";
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiBase()}${path}`, {
-    ...init,
-    headers: { "content-type": "application/json", ...(init?.headers || {}) },
-  });
-  const body = (await response.json()) as T & { error?: string };
-  if (!response.ok) throw new Error(body.error || `Request failed (${response.status}).`);
+  const headers = new Headers(init?.headers);
+  if (init?.body) headers.set("content-type", "application/json");
+  const response = await fetch(`${apiBase()}${path}`, { ...init, headers, credentials: "same-origin", cache: "no-store" });
+  const body = (await response.json()) as T & { error?: string; message?: string };
+  if (!response.ok) throw new Error(body.message || body.error || `Request failed (${response.status}).`);
   return body;
+}
+
+export function post<T>(path: string, data: object = {}): Promise<T> {
+  return api<T>(path, { method: "POST", body: JSON.stringify(data) });
 }

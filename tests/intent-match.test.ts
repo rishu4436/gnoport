@@ -14,19 +14,33 @@ const swap = {
   }],
 };
 
-function frame(parts: string[]): Uint8Array {
-  return Buffer.from(parts.join("\0"), "utf8");
+function field(key: number, input: string | Buffer): Buffer {
+  const value = Buffer.from(input);
+  const prefix = value.length < 128 ? [value.length] : [128 | (value.length & 127), value.length >> 7];
+  return Buffer.concat([Buffer.from([key * 8 + 2, ...prefix]), value]);
+}
+
+function frame(args: readonly string[], memo = "review-quote", duplicate = false): Buffer {
+  const call = Buffer.concat([
+    field(1, caller), field(4, swap.calls[0]!.pkgPath), field(5, swap.calls[0]!.func),
+    ...args.map((arg) => field(6, arg)),
+  ]);
+  const envelope = field(1, Buffer.concat([field(1, "/vm.m_call"), field(2, call)]));
+  return Buffer.concat([envelope, ...(duplicate ? [envelope] : []), field(4, memo)]);
 }
 
 describe("saved intent matching", () => {
-  it("accepts the saved caller, call, and arguments in order", () => {
-    const bytes = frame([caller, "gno.land/r/gnoswap/router", "ExactInSingleSwapRoute", ...swap.calls[0]!.args.filter(Boolean)]);
-    expect(matchSavedIntent(swap, bytes).matched).toBe(true);
+  it("accepts an Amino call with the saved caller, arguments, and memo", () => {
+    expect(matchSavedIntent({ ...swap, memo: "review-quote" }, frame(swap.calls[0]!.args)).matched).toBe(true);
   });
 
-  it("rejects a successful body that uses a different amount", () => {
-    const bytes = frame([caller, "gno.land/r/gnoswap/router", "ExactInSingleSwapRoute", "gno.land/r/gnoland/wugnot.wugnot", "gno.land/r/g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54/vpts.VPTS", "1", "route", "186400", "0", "1796462239"]);
-    expect(matchSavedIntent(swap, bytes).matched).toBe(false);
+  it("rejects different amounts, extra calls, wrong memo, and missing empty arguments", () => {
+    const expected = { ...swap, memo: "review-quote" };
+    const args = swap.calls[0]!.args;
+    const changed = args.map((arg, index) => index === 2 ? "1" : arg);
+    for (const bytes of [frame(changed), frame(args, "different"), frame(args, "review-quote", true), frame(args.slice(0, -1))]) {
+      expect(matchSavedIntent(expected, bytes).matched).toBe(false);
+    }
   });
 
   it("does not confirm a hash when the intent saved no calls", () => {

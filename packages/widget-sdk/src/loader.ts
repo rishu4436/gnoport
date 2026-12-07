@@ -18,7 +18,7 @@ export function loaderSource(appOrigin: string): string {
       frame.setAttribute("referrerpolicy", "strict-origin");
       this.replaceChildren(frame);
       window.addEventListener("message", (event) => {
-        if (event.origin !== ORIGIN) return;
+        if (event.origin !== ORIGIN || event.source !== frame.contentWindow) return;
         if (!event.data || event.data.channel !== "velport.widget.v1") return;
         if (event.data.type === "request-parent" && frame.contentWindow) {
           frame.contentWindow.postMessage({ channel: "velport.widget.v1", type: "parent", payload: { origin: location.origin } }, ORIGIN);
@@ -29,7 +29,7 @@ export function loaderSource(appOrigin: string): string {
     }
   }
   if (!customElements.get("velport-widget")) customElements.define("velport-widget", GnoportWidget);
-  if (!customElements.get("gnoport-widget")) customElements.define("gnoport-widget", GnoportWidget);
+  if (!customElements.get("gnoport-widget")) customElements.define("gnoport-widget", class extends GnoportWidget {});
 })();
 `;
 }

@@ -39,7 +39,7 @@ export interface WidgetConfig {
 export interface BoundQuote {
   id: string;
   widgetId: string;
-  projectId: string;
+  projectId: string | null;
   chainId: string;
   inputToken: string;
   outputToken: string;
@@ -54,6 +54,7 @@ export interface BoundQuote {
   wrapNative: boolean;
   consumed: boolean;
   intentId: string | null;
+  referral?: string;
 }
 
 export interface MagicLink {
@@ -66,6 +67,7 @@ export interface MagicLink {
   amount: string | null;
   referral: string;
   visits: number;
+  widgetId?: string;
 }
 
 export interface IntentCall {
@@ -78,6 +80,8 @@ export interface IntentCall {
 export interface IntentExpectation {
   caller: string;
   calls: IntentCall[];
+  deadlineUnix?: number;
+  memo?: string;
 }
 
 export interface Notice {
@@ -188,6 +192,15 @@ export class MemoryStore {
     this.boundQuotes.set(quote.id, quote);
   }
 
+  bindQuoteIntent(quoteId: string, input: Omit<Intent, "id" | "counted">): Intent | null {
+    const quote = this.boundQuotes.get(quoteId);
+    if (!quote || quote.consumed) return null;
+    if (quote.intentId) return this.getIntent(quote.intentId);
+    const intent = this.recordIntent(input);
+    quote.intentId = intent.id;
+    return intent;
+  }
+
   consumeQuoteForIntent(intentId: string): void {
     for (const quote of this.boundQuotes.values()) {
       if (quote.intentId === intentId) quote.consumed = true;
@@ -211,11 +224,11 @@ export class MemoryStore {
   }
 
   intentByHash(chainId: string, hash: string): Intent | null {
-    return [...this.intents.values()].find((item) => item.chainId === chainId && item.hash === hash) ?? null;
+    return [...this.intents.values()].find((item) => item.chainId === chainId && item.hash?.toLowerCase() === hash.toLowerCase()) ?? null;
   }
 
   hashAlreadyCounted(chainId: string, hash: string, exceptId: string): boolean {
-    return [...this.intents.values()].some((item) => item.id !== exceptId && item.chainId === chainId && item.hash === hash && item.counted);
+    return [...this.intents.values()].some((item) => item.id !== exceptId && item.chainId === chainId && item.hash?.toLowerCase() === hash.toLowerCase() && item.counted);
   }
 
   addNotification(input: { projectId: string; kind: string; body: string }): Notice {
@@ -258,12 +271,34 @@ export class MemoryStore {
     return session;
   }
 
+  getSession(sessionId: string): Session | null {
+    const session = this.sessions.get(sessionId);
+    return session && session.expiresAt > Date.now() ? session : null;
+  }
+
+  deleteSession(sessionId: string): void {
+    this.sessions.delete(sessionId);
+  }
+
   issueApiKey(projectId: string): { id: string; secret: string } {
-    const secret = `gnp_${randomBytes(24).toString("hex")}`;
+    const secret = `vlp_${randomBytes(24).toString("hex")}`;
     const row = { projectId, hash: createHash("sha256").update(secret).digest("hex") };
     const keyId = id("key");
     this.apiKeys.set(keyId, row);
     return { id: keyId, secret };
+  }
+
+  listApiKeys(projectId: string): { id: string }[] {
+    return [...this.apiKeys].filter(([, row]) => row.projectId === projectId).map(([id]) => ({ id }));
+  }
+
+  revokeApiKey(projectId: string, id: string): void {
+    if (this.apiKeys.get(id)?.projectId === projectId) this.apiKeys.delete(id);
+  }
+
+  verifyApiKey(projectId: string, secret: string): boolean {
+    const hash = createHash("sha256").update(secret).digest("hex");
+    return [...this.apiKeys.values()].some((key) => key.projectId === projectId && key.hash === hash);
   }
 
   track(projectId: string, kind: string): void {
@@ -272,6 +307,46 @@ export class MemoryStore {
 
   listPublicProjects(): Project[] {
     return [...this.projects.values()].filter((project) => project.visibility === "public");
+  }
+
+  listMemberProjects(address: string, chainId: string): Project[] {
+    return [...this.projects.values()].filter((project) => project.chainId === chainId && this.role(project.id, address));
+  }
+
+  listMembers(projectId: string): { address: string; role: Role }[] {
+    return [...(this.members.get(projectId) ?? [])].map(([address, role]) => ({ address, role }));
+  }
+
+  listProjectWidgets(projectId: string): WidgetConfig[] {
+    return [...this.widgets.values()].filter((widget) => widget.projectId === projectId);
+  }
+
+  getLink(code: string): MagicLink | null {
+    return this.links.get(code) ?? null;
+  }
+
+  listSubmittedIntents(limit: number): Intent[] {
+    return [...this.intents.values()].filter((intent) => intent.status === "submitted" && intent.hash && intent.expectation).slice(0, limit);
+  }
+
+  submitIntent(intentId: string, hash: string): Intent | null {
+    const intent = this.getIntent(intentId);
+    if (!intent || (intent.hash && intent.hash.toLowerCase() !== hash)) return null;
+    const existing = this.intentByHash(intent.chainId, hash);
+    if (existing && existing.id !== intentId) return null;
+    intent.hash = hash;
+    if (intent.status !== "confirmed" && intent.status !== "failed") intent.status = "submitted";
+    this.consumeQuoteForIntent(intentId);
+    return intent;
+  }
+
+  settleIntent(intent: Intent, noticeBody: string | null): Notice | null {
+    const current = this.getIntent(intent.id);
+    if (!current || current.status === "confirmed" || current.status === "failed") return null;
+    this.saveIntent(intent);
+    return noticeBody && intent.projectId
+      ? this.addNotification({ projectId: intent.projectId, kind: "purchase_confirmed", body: noticeBody })
+      : null;
   }
 
   findProject(idOrSlug: string): Project | null {

@@ -15,7 +15,9 @@ VELPORT is an independent product. It is not operated, endorsed, or partnered wi
 - The embed demo takes `VELPORT_PROJECT_ID` and `VELPORT_WIDGET_ID` from the environment. It does not ship a local widget id.
 - Local key scripts read `VELPORT_KEY_PASSPHRASE`. They do not contain a password.
 
-A CLI swap is not an external widget purchase. That browser purchase has not been signed. Details are in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+The application connects verified Adena sessions to builder permissions and shares the same signing flow across Trade, hosted purchases, magic links, and embeds. Postgres stores submitted intents and the worker reconciles them with Onyx.
+
+The recorded customer swap was signed from a CLI wallet. A genuine Adena ownership proof and signed purchase from a separate origin remain verification steps for the public Onyx pilot. See [deployment](docs/DEPLOYMENT.md) for the pilot stack.
 
 ## Local development
 

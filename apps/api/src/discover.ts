@@ -17,8 +17,9 @@ function packageMissing(log: string): boolean {
 
 export async function readOnyxDeployments(fetchImpl?: typeof fetch): Promise<{ path: string; live: boolean; detail: string }[]> {
   const rows = await Promise.all(CHECKS.map(async (check) => {
-    const result = await gnoEval(ONYX_RPC, check.expression, fetchImpl);
-    const live = result.ok || (result.log.length > 0 && !packageMissing(result.log));
+    const result = await gnoEval(ONYX_RPC, check.expression, fetchImpl).catch(() => null);
+    if (!result) return { path: check.path, live: false, detail: "Onyx RPC unavailable." };
+    const live = result.ok || (result.log.length > 0 && !result.log.startsWith("RPC HTTP") && !packageMissing(result.log));
     return { path: check.path, live, detail: result.ok ? result.data.slice(0, 180) : result.log.slice(0, 180) };
   }));
   return rows;

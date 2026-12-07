@@ -1,6 +1,14 @@
 # Implementation status
 
-Updated 2026-12-05 after the Onyx reads and the confirmation fix.
+## Application pilot
+
+Updated 2026-12-07. Trade, hosted purchases, purchase links, and the embed share live quoting and wallet review. Builder authorization uses verified wallet sessions. The project workspace includes token package preparation, pool and position preparation, Onyx registry and campaign calls, a distribution planner with immediate transfer batches, analytics, team access, and developer settings.
+
+The pilot stack is packaged for web, API, and a reconciliation worker backed by Postgres. A real Adena extension sign-in, a wallet-signed widget purchase, and public hosting are still release acceptance steps. Vesting schedules can be modeled and exported. Funded claim escrow is a separate contract deployment.
+
+## Onyx deployment record
+
+Recorded 2026-12-05 after the Onyx reads and the original confirmation fix.
 
 | Area | Status |
 | --- | --- |

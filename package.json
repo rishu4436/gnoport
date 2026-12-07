@@ -22,7 +22,8 @@
     "dev:web": "npm run dev -w @velport/web",
     "dev:api": "npm run dev -w @velport/api",
     "dev:embed": "npm run dev -w @velport/embed-demo",
-    "dev:worker": "npm run dev -w @velport/worker"
+    "dev:worker": "npm run dev -w @velport/worker",
+    "start:pilot": "node scripts/start-pilot.mjs"
   },
   "overrides": {
     "postcss": "8.5.34",

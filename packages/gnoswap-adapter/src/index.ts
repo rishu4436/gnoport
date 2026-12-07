@@ -2,4 +2,4 @@ export { approveMessage, assertDeadline, buildPurchaseMessages, createPoolMessag
 export type { VmCall } from "./messages.js";
 export { decimalsExpression, drySwapExpression, drySwapRouteExpression, drySwapRouteExpressionFor, interpretDecimals, interpretDrySwap, interpretRouterDrySwap, quoteExactInRoute, quoteExactInSingle } from "./quote.js";
 export type { QuoteRequest } from "./quote.js";
-export { canonicalPoolPath, multiHopRoute, packagePathFromTokenKey, singleHopRoute, sqrtLimitForDirection } from "./routes.js";
+export { assertTokenKey, canonicalPoolPath, multiHopRoute, packagePathFromTokenKey, singleHopRoute, sqrtLimitForDirection } from "./routes.js";

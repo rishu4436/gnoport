@@ -1,24 +1,28 @@
 import Link from "next/link";
 import { Mark } from "./mark";
+import { SessionButton } from "./session-button";
 
 export function Frame({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="shell">
-      <header className="topbar">
+  return <div className="shell">
+    <header className="topbar">
+      <div className="topbar-inner">
         <Link href="/" className="brand"><Mark /> VELPORT</Link>
-        <nav className="nav">
+        <nav className="nav" aria-label="Main navigation">
           <Link href="/discover">Discover</Link>
           <Link href="/app/trade">Trade</Link>
-          <Link href="/app/bridge">Bridge</Link>
           <Link href="/build/overview">Build</Link>
           <Link href="/docs">Docs</Link>
         </nav>
-      </header>
-      <main>{children}</main>
-      <footer className="footer">
-        <span>Launch. Connect. Grow.</span>
-        <span>Independent product. Not operated or endorsed by Gno.land, GnoSwap, Adena, or the bridge operator.</span>
-      </footer>
-    </div>
-  );
+        <div className="topbar-actions"><span className="network-badge"><i /> Onyx testnet</span><SessionButton /></div>
+      </div>
+    </header>
+    <main>{children}</main>
+    <footer className="footer">
+      <div className="footer-inner">
+        <Link href="/" className="brand"><Mark size={23} /> VELPORT</Link>
+        <p>Independent infrastructure for the Gno.land ecosystem.</p>
+        <Link href="/docs">Documentation →</Link>
+      </div>
+    </footer>
+  </div>;
 }

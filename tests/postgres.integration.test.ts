@@ -123,6 +123,26 @@ describe("postgres persistence", () => {
     else env.NODE_ENV = previousNodeEnv;
     if (previousDatabaseUrl === undefined) delete env.DATABASE_URL;
     else env.DATABASE_URL = previousDatabaseUrl;
+    const quote = await second.saveBoundQuote({
+      widgetId: widget.id, projectId: alpha.id, chainId: "onyx-1", inputToken: widget.inputToken,
+      outputToken: widget.outputToken, fee: 3000, amountIn: "1", expectedOutput: "2", minimumOutput: "1",
+      route: "test", slippageBps: 50, expiresAt: Date.now() + 60_000, parentOrigin: "http://127.0.0.1:3010", wrapNative: false,
+    });
+    const draft = {
+      projectId: alpha.id, chainId: "onyx-1", hash: null, status: "awaiting_signature",
+      kind: "widget_purchase", environment: "testnet", referral: null,
+      expectation: { caller: ownerA, calls: [{ pkgPath: "gno.land/r/example/test", func: "Swap", args: ["1"], send: "" }] },
+    } as const;
+    const createIntent = { ...draft, expectation: { ...draft.expectation, calls: [{ ...draft.expectation.calls[0], args: ["1"] }] } };
+    const [left, right] = await Promise.all([second.bindQuoteIntent(quote.id, createIntent), second.bindQuoteIntent(quote.id, createIntent)]);
+    expect(left?.id).toBe(right?.id);
+    const submitted = await second.submitIntent(left!.id, "ac".repeat(32));
+    expect(submitted?.status).toBe("submitted");
+    expect((await second.getBoundQuote(quote.id))?.consumed).toBe(true);
+    const confirmed = { ...submitted!, status: "confirmed", counted: true } as const;
+    const decisions = await Promise.all([second.settleIntent(confirmed, "{}"), second.settleIntent(confirmed, "{}")]);
+    expect(decisions.filter(Boolean)).toHaveLength(1);
+    expect(await second.projectAnalytics(alpha.id)).toMatchObject({ confirmedAttributed: 1 });
     await second.close();
   }, 120_000);
 });

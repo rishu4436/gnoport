@@ -10,4 +10,4 @@ Webhook delivery rejects private hosts. Analytics ignore local and demo environm
 
 The emergency switch stops new preparation. It cannot seize tokens.
 
-Sign-in sets a session only after `@adena-wallet/sdk` accepts the Adena proof. Builder writes that still accept an address field are not yet switched over to that session, so those routes are not proof of ownership.
+Builder permissions use the wallet address and network from an expiring, server-verified Adena session. Challenges are one-time and the verifier expects the exact server-issued message.

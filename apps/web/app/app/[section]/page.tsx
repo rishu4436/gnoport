@@ -1,28 +1,30 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ActivityPanel, AssistantPanel, BridgePanel, DiscoverPanel, StaticPanel, TradePanel } from "../../../src/panels";
+import { AssistantPanel, BridgePanel, DiscoverPanel, PortfolioPanel, TradePanel } from "../../../src/panels";
+import { BuilderPanel } from "../../../src/builder";
 import { Side } from "../../../src/side";
 
-const COPY: Record<string, { title: string; body: string }> = {
-  overview: { title: "Overview", body: "Connect a wallet from Trade when you are ready to sign. Balances are loaded from the network you select, and missing prices stay blank." },
-  portfolio: { title: "Portfolio", body: "Holdings without a verified price are listed as unpriced. Gain and loss are omitted until acquisition history exists." },
-  settings: { title: "Settings", body: "Set the API origin in local storage under velport.api. Mainnet execution remains gated." },
-};
+const titles: Record<string, string> = { overview: "Overview", trade: "Trade", bridge: "Bridge", portfolio: "Portfolio", discover: "Discover", activity: "Activity", assistant: "Help", settings: "Settings" };
 
 export default async function PersonalPage({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
-  const known = ["overview", "trade", "bridge", "portfolio", "discover", "activity", "assistant", "settings"];
-  if (!known.includes(section)) notFound();
-  return (
-    <div className="page workspace">
-      <Side base="/app" items={known} current={section} />
-      <div>
-        {section === "trade" ? <TradePanel /> : null}
-        {section === "bridge" ? <BridgePanel /> : null}
-        {section === "assistant" ? <AssistantPanel /> : null}
-        {section === "discover" ? <DiscoverPanel /> : null}
-        {section === "activity" ? <ActivityPanel /> : null}
-        {COPY[section] ? <StaticPanel title={COPY[section].title} body={COPY[section].body} /> : null}
-      </div>
+  if (!titles[section]) notFound();
+  return <div className="page workspace">
+    <Side base="/app" items={Object.keys(titles)} current={section} />
+    <div className="workspace-main">
+      <div className="workspace-heading"><span className="eyebrow">Market workspace</span><h1>{titles[section]}</h1></div>
+      {section === "trade" && <TradePanel />}
+      {section === "bridge" && <BridgePanel />}
+      {section === "discover" && <DiscoverPanel />}
+      {section === "portfolio" && <PortfolioPanel />}
+      {section === "assistant" && <AssistantPanel />}
+      {section === "activity" && <BuilderPanel section="activity" />}
+      {section === "settings" && <BuilderPanel section="settings" />}
+      {section === "overview" && <div className="grid-3">
+        <Link className="panel project-card" href="/app/trade"><h2>Trade</h2><p>Quote a swap on Onyx.</p><span>Open trade →</span></Link>
+        <Link className="panel project-card" href="/app/portfolio"><h2>Portfolio</h2><p>Check balances by wallet.</p><span>View balances →</span></Link>
+        <Link className="panel project-card" href="/discover"><h2>Discover</h2><p>Find projects and deployments.</p><span>Browse projects →</span></Link>
+      </div>}
     </div>
-  );
+  </div>;
 }

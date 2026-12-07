@@ -1,0 +1,42 @@
+services:
+  web:
+    image: velport-pilot
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile
+    command: npm run start -w @velport/web
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN to the public HTTPS web origin}
+      VELPORT_API_URL: http://api:4000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+  api:
+    image: velport-pilot
+    command: npm run start -w @velport/api
+    environment:
+      NODE_ENV: production
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN to the public HTTPS web origin}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the persistent Postgres connection string}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      VELPORT_DISABLE_EXECUTION: ${VELPORT_DISABLE_EXECUTION:-0}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/v1/health').then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => process.exitCode = 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+  worker:
+    image: velport-pilot
+    command: npm run start -w @velport/worker
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the persistent Postgres connection string}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped

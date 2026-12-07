@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS velport_links (
   referral text NOT NULL DEFAULT '',
   visits integer NOT NULL DEFAULT 0
 );
+ALTER TABLE velport_links ADD COLUMN IF NOT EXISTS widget_id text;
 CREATE TABLE IF NOT EXISTS velport_intents (
   id text PRIMARY KEY,
   project_id text,
@@ -142,15 +143,17 @@ export class PostgresStore {
     };
     try {
       await this.pool.query(
-        `INSERT INTO velport_projects (id, slug, name, description, category, website, owner_address, chain_id, visibility, verification, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        `WITH project AS (
+           INSERT INTO velport_projects (id, slug, name, description, category, website, owner_address, chain_id, visibility, verification, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id, owner_address
+         )
+         INSERT INTO velport_members (project_id, address, role) SELECT id, owner_address, 'owner' FROM project`,
         [project.id, project.slug, project.name, project.description, project.category, project.website, project.ownerAddress, project.chainId, project.visibility, project.verification, project.createdAt],
       );
     } catch (error) {
       if (isUnique(error)) throw new Error("That project slug is already registered.");
       throw error;
     }
-    await this.pool.query("INSERT INTO velport_members (project_id, address, role) VALUES ($1,$2,'owner')", [project.id, project.ownerAddress]);
     return project;
   }
 
@@ -208,6 +211,37 @@ export class PostgresStore {
     await this.pool.query("UPDATE velport_bound_quotes SET quote = $2 WHERE id = $1", [quote.id, quote]);
   }
 
+  async bindQuoteIntent(quoteId: string, input: Omit<Intent, "id" | "counted">): Promise<Intent | null> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const row = await client.query("SELECT quote FROM velport_bound_quotes WHERE id = $1 FOR UPDATE", [quoteId]);
+      const quote = row.rows[0]?.quote as BoundQuote | undefined;
+      let intent: Intent | null = null;
+      if (quote && !quote.consumed) {
+        if (quote.intentId) {
+          const existing = await client.query("SELECT * FROM velport_intents WHERE id = $1", [quote.intentId]);
+          intent = existing.rows[0] ? rowToIntent(existing.rows[0]) : null;
+        } else {
+          intent = { ...input, id: nid("int"), counted: false };
+          await client.query(
+            `INSERT INTO velport_intents (id, project_id, chain_id, hash, status, kind, environment, referral, expectation)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+            [intent.id, intent.projectId, intent.chainId, intent.hash, intent.status, intent.kind, intent.environment, intent.referral, intent.expectation],
+          );
+          await client.query("UPDATE velport_bound_quotes SET quote = jsonb_set(quote, '{intentId}', to_jsonb($2::text)) WHERE id = $1", [quoteId, intent.id]);
+        }
+      }
+      await client.query("COMMIT");
+      return intent;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async consumeQuoteForIntent(intentId: string): Promise<void> {
     await this.pool.query(
       `UPDATE velport_bound_quotes SET quote = jsonb_set(quote, '{consumed}', 'true'::jsonb) WHERE quote->>'intentId' = $1`,
@@ -218,9 +252,9 @@ export class PostgresStore {
   async createLink(input: Omit<MagicLink, "id" | "code" | "visits">): Promise<MagicLink> {
     const link: MagicLink = { ...input, id: nid("lnk"), code: randomBytes(6).toString("hex"), visits: 0 };
     await this.pool.query(
-      `INSERT INTO velport_links (id, code, project_id, mode, input_token, output_token, amount, referral, visits)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0)`,
-      [link.id, link.code, link.projectId, link.mode, link.inputToken, link.outputToken, link.amount, link.referral],
+      `INSERT INTO velport_links (id, code, project_id, mode, input_token, output_token, amount, referral, visits, widget_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0,$9)`,
+      [link.id, link.code, link.projectId, link.mode, link.inputToken, link.outputToken, link.amount, link.referral, link.widgetId ?? null],
     );
     return link;
   }
@@ -228,22 +262,77 @@ export class PostgresStore {
   async visitLink(code: string): Promise<MagicLink | null> {
     const result = await this.pool.query(
       `UPDATE velport_links SET visits = visits + 1 WHERE code = $1
-       RETURNING id, code, project_id, mode, input_token, output_token, amount, referral, visits`,
+       RETURNING *`,
       [code],
     );
-    const row = result.rows[0];
-    if (!row) return null;
-    return {
-      id: row.id,
-      code: row.code,
-      projectId: row.project_id,
-      mode: row.mode,
-      inputToken: row.input_token,
-      outputToken: row.output_token,
-      amount: row.amount,
-      referral: row.referral,
-      visits: row.visits,
-    };
+    return result.rows[0] ? rowToLink(result.rows[0]) : null;
+  }
+
+  async getLink(code: string): Promise<MagicLink | null> {
+    const result = await this.pool.query("SELECT * FROM velport_links WHERE code = $1", [code]);
+    return result.rows[0] ? rowToLink(result.rows[0]) : null;
+  }
+
+  async listMemberProjects(address: string, chainId: string): Promise<Project[]> {
+    const result = await this.pool.query(
+      "SELECT p.* FROM velport_projects p JOIN velport_members m ON p.id = m.project_id WHERE m.address = $1 AND p.chain_id = $2 ORDER BY p.created_at DESC",
+      [address, chainId],
+    );
+    return result.rows.map(rowToProject);
+  }
+
+  async listMembers(projectId: string): Promise<{ address: string; role: Role }[]> {
+    const result = await this.pool.query("SELECT address, role FROM velport_members WHERE project_id = $1 ORDER BY role, address", [projectId]);
+    return result.rows as { address: string; role: Role }[];
+  }
+
+  async listProjectWidgets(projectId: string): Promise<WidgetConfig[]> {
+    const result = await this.pool.query("SELECT config FROM velport_widgets WHERE project_id = $1 ORDER BY id", [projectId]);
+    return result.rows.map(({ config }) => ({ ...config, fee: config.fee ?? 3000, wrapNative: config.wrapNative ?? false, origins: config.origins ?? [] }));
+  }
+
+  async listSubmittedIntents(limit: number, after = ""): Promise<Intent[]> {
+    const result = await this.pool.query(
+      "SELECT * FROM velport_intents WHERE status = 'submitted' AND hash IS NOT NULL AND expectation IS NOT NULL AND id > $2 ORDER BY id LIMIT $1", [limit, after],
+    );
+    return result.rows.map(rowToIntent);
+  }
+
+  async submitIntent(intentId: string, hash: string): Promise<Intent | null> {
+    try {
+      const result = await this.pool.query(
+        `WITH updated AS (
+           UPDATE velport_intents i SET hash = $2,
+             status = CASE WHEN status IN ('confirmed', 'failed') THEN status ELSE 'submitted' END
+           WHERE id = $1 AND (hash IS NULL OR lower(hash) = $2)
+             AND NOT EXISTS (SELECT 1 FROM velport_intents other WHERE other.id <> i.id AND other.chain_id = i.chain_id AND lower(other.hash) = $2)
+           RETURNING *
+         ), consumed AS (
+           UPDATE velport_bound_quotes SET quote = jsonb_set(quote, '{consumed}', 'true'::jsonb)
+           WHERE quote->>'intentId' IN (SELECT id FROM updated)
+         )
+         SELECT * FROM updated`,
+        [intentId, hash],
+      );
+      return result.rows[0] ? rowToIntent(result.rows[0]) : null;
+    } catch (error) {
+      if (isUnique(error)) return null;
+      throw error;
+    }
+  }
+
+  async settleIntent(intent: Intent, noticeBody: string | null): Promise<Notice | null> {
+    const result = await this.pool.query(
+      `WITH updated AS (
+         UPDATE velport_intents SET status = $2, counted = $3 WHERE id = $1 AND status NOT IN ('confirmed', 'failed')
+         RETURNING project_id
+       )
+       INSERT INTO velport_notifications (id, project_id, kind, body, at)
+       SELECT $4, project_id, 'purchase_confirmed', $5, now() FROM updated WHERE project_id IS NOT NULL AND $5::text IS NOT NULL
+       RETURNING *`,
+      [intent.id, intent.status, intent.counted, nid("ntf"), noticeBody],
+    );
+    return result.rows[0] ? rowToNotice(result.rows[0]) : null;
   }
 
   async track(projectId: string, kind: string): Promise<void> {
@@ -274,13 +363,13 @@ export class PostgresStore {
   }
 
   async intentByHash(chainId: string, hash: string): Promise<Intent | null> {
-    const result = await this.pool.query("SELECT * FROM velport_intents WHERE chain_id = $1 AND hash = $2", [chainId, hash]);
+    const result = await this.pool.query("SELECT * FROM velport_intents WHERE chain_id = $1 AND lower(hash) = lower($2)", [chainId, hash]);
     return result.rows[0] ? rowToIntent(result.rows[0]) : null;
   }
 
   async hashAlreadyCounted(chainId: string, hash: string, exceptId: string): Promise<boolean> {
     const result = await this.pool.query(
-      "SELECT 1 FROM velport_intents WHERE chain_id = $1 AND hash = $2 AND counted = true AND id <> $3 LIMIT 1",
+      "SELECT 1 FROM velport_intents WHERE chain_id = $1 AND lower(hash) = lower($2) AND counted = true AND id <> $3 LIMIT 1",
       [chainId, hash, exceptId],
     );
     return Boolean(result.rows[0]);
@@ -340,11 +429,12 @@ export class PostgresStore {
   }
 
   async consumeChallenge(nonce: string): Promise<Challenge> {
-    const current = await this.getChallenge(nonce);
-    if (!current || current.used || current.expiresAt <= Date.now()) throw new Error("The sign-in challenge is expired or already used.");
-    await this.pool.query("UPDATE velport_challenges SET used = true WHERE nonce = $1", [nonce]);
-    current.used = true;
-    return current;
+    const result = await this.pool.query(
+      "UPDATE velport_challenges SET used = true WHERE nonce = $1 AND used = false AND expires_at > $2 RETURNING *", [nonce, Date.now()],
+    );
+    const row = result.rows[0];
+    if (!row) throw new Error("The sign-in challenge is expired or already used.");
+    return { nonce: row.nonce, address: row.address, chainId: row.chain_id, domain: row.domain, expiresAt: Number(row.expires_at), used: true };
   }
 
   async openSession(input: Omit<Session, "id">): Promise<Session> {
@@ -353,10 +443,35 @@ export class PostgresStore {
     return session;
   }
 
+  async getSession(id: string): Promise<Session | null> {
+    const { rows } = await this.pool.query("SELECT * FROM velport_sessions WHERE id = $1 AND expires_at > $2", [id, Date.now()]);
+    const row = rows[0];
+    return row ? { id: row.id, address: row.address, chainId: row.chain_id, expiresAt: Number(row.expires_at) } : null;
+  }
+
+  async deleteSession(id: string): Promise<void> {
+    await this.pool.query("DELETE FROM velport_sessions WHERE id = $1", [id]);
+  }
+
   async addWebhook(projectId: string, url: string): Promise<{ id: string; projectId: string; url: string }> {
     const row = { id: nid("wh"), projectId, url };
     await this.pool.query("INSERT INTO velport_webhooks (id, project_id, url) VALUES ($1,$2,$3)", [row.id, projectId, url]);
     return row;
+  }
+
+  async listApiKeys(projectId: string): Promise<{ id: string }[]> {
+    const result = await this.pool.query("SELECT id FROM velport_api_keys WHERE project_id = $1 ORDER BY id", [projectId]);
+    return result.rows as { id: string }[];
+  }
+
+  async revokeApiKey(projectId: string, id: string): Promise<void> {
+    await this.pool.query("DELETE FROM velport_api_keys WHERE project_id = $1 AND id = $2", [projectId, id]);
+  }
+
+  async verifyApiKey(projectId: string, secret: string): Promise<boolean> {
+    const hash = createHash("sha256").update(secret).digest("hex");
+    const result = await this.pool.query("SELECT 1 FROM velport_api_keys WHERE project_id = $1 AND lower(hash) = lower($2) LIMIT 1", [projectId, hash]);
+    return Boolean(result.rows.length);
   }
 
   async issueApiKey(projectId: string): Promise<{ id: string; secret: string }> {
@@ -365,6 +480,14 @@ export class PostgresStore {
     await this.pool.query("INSERT INTO velport_api_keys (id, project_id, hash) VALUES ($1,$2,$3)", [keyId, projectId, createHash("sha256").update(secret).digest("hex")]);
     return { id: keyId, secret };
   }
+}
+
+function rowToLink(row: Record<string, string | number | null>): MagicLink {
+  return {
+    id: String(row.id), code: String(row.code), projectId: String(row.project_id), mode: String(row.mode),
+    inputToken: String(row.input_token), outputToken: String(row.output_token), amount: row.amount === null ? null : String(row.amount),
+    referral: String(row.referral), visits: Number(row.visits), widgetId: row.widget_id === null ? undefined : String(row.widget_id),
+  };
 }
 
 function cell(row: Record<string, unknown>, key: string): string {
