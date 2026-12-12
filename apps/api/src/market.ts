@@ -1,5 +1,6 @@
 import { getNetwork } from "@velport/config";
-import { VPTS_POOL_HEIGHT, VPTS_TOKEN } from "./onyx-deploy.js";
+import { onyx } from "@velport/gno-client";
+import { ONYX_RPC, VPTS_POOL_HEIGHT, VPTS_TOKEN } from "./onyx-deploy.js";
 
 export interface TradeCandle {
   blockHeight: number;
@@ -120,4 +121,18 @@ export async function loadTradeCandles(input: {
       : "The indexer window contained no ExactInSingleSwapRoute result for this pair.",
     source,
   };
+}
+
+// Only used after the intent has matched the submitted transaction on Onyx.
+export async function readSwapResult(hash: string, terms: {amountIn:string;minimumOutput:string}, read = onyx.read) {
+  if (!/^[0-9a-f]{64}$/i.test(hash)) return null;
+  const response = await read(ONYX_RPC + "/tx?hash=0x" + hash);
+  if (!response.ok) return null;
+  const body = await response.json() as {result?:{tx_result?:{ResponseBase?:{Data?:string; Error?:unknown}}}};
+  const base = body.result?.tx_result?.ResponseBase;
+  if (!base?.Data || base.Error) return null;
+  const data = Buffer.from(base.Data, "base64").toString("utf8");
+  const amounts = parseSwapAmounts(data);
+  if (amounts?.amountIn !== terms.amountIn || BigInt(amounts.amountOut) < BigInt(terms.minimumOutput)) return null;
+  return amounts.amountOut;
 }

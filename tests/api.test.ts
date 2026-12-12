@@ -1,3 +1,4 @@
+import { GNOSWAP } from "@velport/config";
 import { afterAll, describe, expect, it } from "vitest";
 import { encodeSecp256k1Pubkey, pubkeyToAddress } from "@cosmjs/amino";
 import { Secp256k1, sha256 } from "@cosmjs/crypto";
@@ -332,6 +333,15 @@ describe("saved widget settings", () => {
       expect((await app.inject({ method:"POST", url:settings,payload:{paused:true} })).statusCode).toBe(401);
       expect((await send(settings,{origins:["https://sample.com/path"]})).statusCode).toBe(400);
       expect((await send("/v1/links",{projectId,widgetId:id,amount:"0"})).statusCode).toBe(400);
+      for (const payload of [{primaryColor:"red"},{logo:"data:image/svg+xml;base64,QQ=="},{banner:"https://sample.com/image"},{launcher:"html"},{placement:"hidden"}]) {
+        expect((await send(settings,payload)).statusCode).toBe(400);
+      }
+      const styled = (await send(settings,{launcher:"icon",placement:"left",primaryColor:"#09FaCc",outputToken:"ignored"})).json().widget;
+      expect(styled).toMatchObject({launcher:"icon",placement:"left",primaryColor:"#09FaCc",outputToken:GNOSWAP.gnsTokenKey});
+      const preview = (await send("/v1/widgets/preview",{tokenIn:styled.inputToken,tokenOut:styled.outputToken,
+        amountIn:"100000",fee:3000,slippageBps:50,wrapNative:true})).json().quote;
+      expect(preview).toMatchObject({expectedOutput:"81",outputDecimals:6});
+      expect(preview.id).toBeUndefined();
       const linkCode = (await send("/v1/links",{projectId,widgetId:id,amount:"100000"})).json().link.code;
       const quote = (await send("/v1/purchase/quote",{linkCode,amountIn:"250000"})).json().quote;
       expect(quote.amountIn).toBe("100000");

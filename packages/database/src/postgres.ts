@@ -132,9 +132,19 @@ export class PostgresStore {
     await this.pool.end();
   }
 
-  async listPublicProjects(): Promise<Project[]> {
-    const result = await this.pool.query("SELECT * FROM velport_projects WHERE visibility = 'public' ORDER BY created_at DESC");
-    return result.rows.map(rowToProject);
+  async listPublicProjects() {
+    const result = await this.pool.query(`
+      SELECT p.*, w.token, w.widget_id FROM velport_projects p
+      LEFT JOIN (
+        SELECT DISTINCT ON (project_id) project_id, id AS widget_id, config->>'outputToken' AS token
+        FROM velport_widgets WHERE COALESCE(config->>'paused', 'false') <> 'true'
+        ORDER BY project_id, id
+      ) w ON w.project_id = p.id
+      WHERE p.visibility = 'public' ORDER BY p.created_at DESC`);
+    return result.rows.map(row => ({
+      ...rowToProject(row),
+      checkout: row.widget_id ? { id: String(row.widget_id), token: String(row.token) } : null,
+    }));
   }
 
   async findProject(idOrSlug: string): Promise<Project | null> {

@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, post } from "./client";
-import type { ProjectView } from "./public-project";
-import { TOKENS, TradeForm, tokenAmount, tokenName } from "./purchase";
+import { ShareCheckout, type ProjectView } from "./public-project";
+import { Coin } from "./branding";
+import { Steps, TOKENS, TradeForm, tokenAmount, tokenName } from "./purchase";
 
 export function useData<T>(path: string | null) {
   const [result, setResult] = useState<{ path: string; data?: T; error?: string }>();
@@ -28,10 +29,17 @@ export function TradePanel() {
   const selected = input === TOKENS.wugnot && output === TOKENS.VPTS;
   const chart = useData<{ candles: { hash: string; blockHeight: number; outputPerToken: string; amountOut: string; amountIn: string }[]; partial: boolean; reason: string }>(selected ? "/v1/markets/onyx-1/candles" : null);
   const candles = chart?.data?.candles ?? [];
-  return <div className="trading-layout">
-    <TradeForm onPair={(a, b) => setPair([a,b])} />
-    <section className="panel market-panel">
-      <div className="card-bar"><div><span className="eyebrow">Indexed market</span><h2>{tokenName(output)} / {tokenName(input)}</h2></div><span className="subtle-badge">{candles.length} indexed</span></div>
+  return <div className="page exchange">
+    <div className="exchange-nav">
+      <nav><Link href="/app/trade" aria-current="page">Swap</Link><Link href="/app/bridge">Bridge</Link><Link href="/app/portfolio">Portfolio</Link></nav>
+      <span className="network-badge"><i/> Onyx testnet</span>
+    </div>
+    <div className="trade-shell">
+    <aside className="market-panel">
+      <div className="market-art" />
+      <Coin size={52} symbol={tokenName(output)}/>
+      <h1>{tokenName(output)} / {tokenName(input)}</h1>
+      <p className="muted">GnoSwap pool</p>
       {candles.length ? <>
         <div className="market-hero"><strong>{tokenAmount(candles.at(-1)!.outputPerToken, TOKENS.VPTS)}</strong><span>VPTS per wugnot</span></div>
         <div className="market-chart" aria-label="Indexed VPTS output per wugnot">
@@ -40,7 +48,13 @@ export function TradePanel() {
         <p className="muted">{chart?.data?.partial ? "Partial indexer history" : "Indexed swap history"}</p>
       </> : <p className="muted">{selected ? chart?.error || chart?.data?.reason || "Reading indexed liquidity…" : "Indexed history is unavailable for this pair."}</p>}
       <dl className="details"><div><dt>Network</dt><dd>Onyx testnet</dd></div><div><dt>Venue</dt><dd>GnoSwap</dd></div><div><dt>VELPORT fee</dt><dd>0%</dd></div></dl>
-    </section>
+      <details className="route"><summary>Token realms</summary><p className="break">{input}</p><p className="break">{output}</p></details>
+    </aside>
+    <div className="trade-main">
+      <Steps step={0}/>
+      <TradeForm onPair={(a,b)=>setPair([a,b])}/>
+    </div>
+    </div>
   </div>;
 }
 
@@ -76,14 +90,23 @@ export function DiscoverPanel() {
   const [retry, setRetry] = useState(0);
   const checks = useData<{ deployments: { path: string; live: boolean }[]; checkedAt: number }>("/v1/onyx/deployments?refresh=" + retry);
   const [search, setSearch] = useState("");
-  const projects = response?.data?.projects.filter((project) => [project.name, project.category, project.description].join(" ").toLowerCase().includes(search.trim().toLowerCase())) ?? [];
+  const projects = response?.data?.projects.filter((project) => [project.name, project.category, project.description,project.checkout?.token].join(" ").toLowerCase().includes(search.trim().toLowerCase())) ?? [];
   return <div className="discover-layout">
     <section className="panel">
       <div className="card-bar"><h2>Projects</h2><input aria-label="Search projects" placeholder="Search projects" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
       {projects.length ? <div className="project-list">
-        {projects.map((project) => <Link key={project.id} href={`/projects/${project.slug}`} className="project-list-row">
-          <span className="project-avatar">{project.name.slice(0, 2).toUpperCase()}</span><span><strong>{project.name}</strong><small>{project.category}</small></span><span className="text-link">→</span>
-        </Link>)}
+        {projects.map((project) => {
+          const checkout = project.checkout;
+          const path = checkout ? "/buy/"+project.slug+"?widget="+encodeURIComponent(checkout.id) : "";
+          return <div key={project.id} className="project-list-row">
+            <Link href={"/projects/"+project.slug} className="project-name">
+              {checkout ? <Coin symbol={tokenName(checkout.token)} size={38}/> : <span className="project-avatar">{project.name.slice(0,2).toUpperCase()}</span>}
+              <span><strong>{project.name}</strong><small>{project.category}</small></span>
+            </Link>
+            {checkout ? <div className="spread"><ShareCheckout path={path}/><Link className="btn-ghost" href={path}>Buy {tokenName(checkout.token)}</Link></div> :
+              <Link className="text-link" href={"/projects/"+project.slug}>View →</Link>}
+          </div>;
+        })}
       </div> : <div className="empty-state"><strong>{response?.data ? "No projects found" : response?.error ? "Discovery unavailable" : "Loading projects…"}</strong>
         {response?.error && <p>{response.error}</p>}
         {response?.data && !search && <Link className="text-link" href="/build/create">Register a project →</Link>}

@@ -1,12 +1,13 @@
 "use client";
 
+import { PanelsTopLeft, MousePointer2, Link2 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { post } from "./client";
 import { message, useData } from "./panels";
-import { PurchaseForm, TOKENS, tokenName, type WidgetView } from "./purchase";
+import { tokenName, type WidgetView } from "./purchase";
 
-function useOrigin() {
+export function useOrigin() {
   const [site, setSite] = useState("");
   useEffect(() => setSite(window.location.origin), []);
   return site;
@@ -23,21 +24,21 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
   </div>;
 }
 
-type Mode = "inline" | "floating" | "link";
-function ModePicker({ mode, change }: { mode: Mode; change: (mode: Mode) => void }) {
+export type Mode = "inline" | "floating" | "link";
+export function ModePicker({ mode, change }: { mode: Mode; change: (mode: Mode) => void }) {
   return <div className="mode-picker" role="group" aria-label="Placement">
     {(["inline", "floating", "link"] as const).map((value,i) =>
       <button type="button" key={value} aria-pressed={mode === value} onClick={() => change(value)}>
-        {["Inline", "Floating button", "Buy link"][i]}
+        {i === 0 ? <PanelsTopLeft/> : i === 1 ? <MousePointer2/> : <Link2/>}{["Inline", "Floating button", "Magic link"][i]}
       </button>)}
   </div>;
 }
 
-function snippet(origin: string, mode: Mode, id: string) {
+export function snippet(origin: string, mode: Mode, id: string) {
   return '<script defer src="' + origin + '/sdk/v1/velport.js"\n  data-widget-id="' + id + '"\n  data-mode="' + mode + '"></script>';
 }
 
-export function SavedWidget({ widget, slug, refresh }: { widget: WidgetView; slug: string; refresh: () => void }) {
+export function SavedWidget({ widget, slug, refresh, edit }: { widget: WidgetView; slug: string; refresh: () => void; edit: () => void }) {
   const [mode, setMode] = useState<Mode>(widget.origins.length ? "inline" : "link");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,6 +63,7 @@ export function SavedWidget({ widget, slug, refresh }: { widget: WidgetView; slu
     {mode !== "link" && !widget.origins.length && <p className="warning">Add your website below to enable this embed.</p>}
     {site && <CopyValue value={mode === "link" ? site + hosted : snippet(site, mode, widget.id)} label={mode === "link" ? "Copy buy link" : "Copy embed code"} />}
     <div className="card-bar"><Link className="text-link" href={hosted}>Open hosted checkout ↗</Link>
+      <button className="btn-ghost" onClick={edit}>Edit design</button>
       <button className="btn-ghost" disabled={busy} onClick={() => void update({ paused: !widget.paused })}>{widget.paused ? "Resume purchases" : "Pause purchases"}</button>
     </div>
     <details className="route"><summary>Allowed websites · {widget.origins.length}</summary>
@@ -77,55 +79,6 @@ export function SavedWidget({ widget, slug, refresh }: { widget: WidgetView; slu
     </details>
     {error && <p role="alert" className="warning">{error}</p>}
   </section>;
-}
-
-export function Demo({ studio = false, links = false }: { studio?: boolean; links?: boolean }) {
-  const result = useData<{ widget: WidgetView | null }>("/v1/projects/vpts-onyx");
-  const widget = result?.data?.widget;
-  const [mode, setMode] = useState<Mode>(links ? "link" : "inline");
-  const [open, setOpen] = useState(false);
-  const site = useOrigin();
-  const target = useRef<HTMLDivElement>(null);
-  const id = widget?.outputToken === TOKENS.VPTS && widget.wrapNative ? widget.id : undefined;
-  const canEmbed = Boolean(site && id && widget?.origins.includes(site));
-  useEffect(() => {
-    if (!studio || !id || !canEmbed || mode === "link") return;
-    const mount = target.current;
-    if (!mount) return;
-    if (!document.querySelector("script[data-preview-sdk]")) {
-      const script = document.createElement("script");
-      script.src = "/sdk/v1/velport.js";
-      script.dataset.previewSdk = "true";
-      document.head.append(script);
-    }
-    const element = document.createElement("velport-widget");
-    element.setAttribute("widget-id", id);
-    mount.replaceChildren(element);
-    return () => element.remove();
-  }, [id, studio, canEmbed, mode]);
-  const hosted = "/buy/vpts-onyx";
-  const preview = widget && id ? <PurchaseForm widget={widget} hosted={hosted} /> :
-    <div className="panel muted" role="status">{result ? "The Onyx example is unavailable." : "Loading the VPTS checkout…"}</div>;
-  if (!studio) return preview;
-  return <div className="studio">
-    <section className="panel form-panel">
-      <span className="eyebrow">Try a sample project</span>
-      <h2>Bring checkout to your site</h2>
-      <p className="muted">Preview a VPTS purchase on Onyx. Choose a placement, then connect Adena to configure your own token, pool and websites.</p>
-      <ModePicker mode={mode} change={(next) => { setMode(next); setOpen(false); }} />
-      {mode === "link" ? <CopyValue value={site + hosted} label="Copy sample link" /> :
-        <><pre className="output">{snippet(site, mode, "YOUR_WIDGET_ID")}</pre>
-          <p className="muted">Widget Studio supplies your ID after you save a widget. Each embed is restricted to the websites you approve.</p></>}
-      <Link className="btn" href={"/connect?next=/build/" + (links ? "links" : "widgets")}>Set up with Adena →</Link>
-      <Link className="text-link" href="/docs">Integration guide →</Link>
-    </section>
-    <div className="preview-stage">
-      <div className="preview-caption"><span>Preview</span><span>VPTS · Onyx testnet</span></div>
-      {mode === "link" ? <Link className="btn" href={hosted}>Buy VPTS ↗</Link> :
-        <><div className="preview-slot" hidden={mode === "floating" && !open} ref={target}>{!canEmbed && preview}</div>
-          {mode === "floating" && <button className="btn sample-float" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close ×" : "Buy token ↗"}</button>}</>}
-    </div>
-  </div>;
 }
 
 export function SavedLinks({ project, refresh }: { project: string; refresh: number }) {

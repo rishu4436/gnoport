@@ -1,3 +1,4 @@
+import { widgetBrand } from "./branding.js";
 import { isIP } from "node:net";
 import { tokenDecimals } from "./token-units.js";
 import { createHash } from "node:crypto";
@@ -21,7 +22,7 @@ import { verifyAdenaProof } from "./adena-proof.js";
 import { deployManifest, ONYX_DEPLOYER, readOnyxAccount, VPTS_TOKEN } from "./onyx-deploy.js";
 import { createPurchaseQuote, createWidgetQuote, prepareWidgetPurchase, type PurchaseClient } from "./purchase.js";
 import { cachedDeployments, deploymentSnapshot } from "./discover.js";
-import { loadTradeCandles } from "./market.js";
+import { loadTradeCandles, readSwapResult } from "./market.js";
 import { reconcileIntent } from "./reconcile.js";
 import { assertPublicWebhookUrl } from "./ssrf.js";
 import { builderTransaction, previewDistribution, readPortfolio } from "./builder.js";
@@ -368,9 +369,33 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     const { origins, paused } = (request.body ?? {}) as { origins?: string[]; paused?: boolean };
     try {
       const sites = origins === undefined ? widget.origins : parseOrigins(origins);
-      return { widget: await store.saveWidget({ ...widget, origins: sites, paused: typeof paused === "boolean" ? paused : widget.paused }) };
-    } catch {
-      return reply.code(400).send({ error: "Enter valid HTTPS site origins without a path." });
+      return { widget: await store.saveWidget({ ...widget, ...widgetBrand((request.body ?? {}) as object), origins: sites, paused: typeof paused === "boolean" ? paused : widget.paused }) };
+    } catch (error) {
+      return reply.code(400).send({ error: error instanceof Error ? error.message : "Check your website origins and images." });
+    }
+  });
+
+  // Read-only Studio previews never create a bound quote or an intent.
+  app.post("/v1/widgets/preview", async (request, reply) => {
+    const { tokenIn, tokenOut, amountIn, fee, slippageBps, wrapNative } = (request.body ?? {}) as {
+      tokenIn:string; tokenOut:string; amountIn:string; fee:number; slippageBps:number; wrapNative:boolean;
+    };
+    try {
+      assertTokenKey(tokenIn);
+      assertTokenKey(tokenOut);
+      if (tokenIn === tokenOut || ![100,500,3000,10000].includes(fee)) throw new Error("Check the token pair and fee tier.");
+      if (!Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps > 1000) throw new Error("Use 0 to 1000 basis points.");
+      if (parseBaseUnits(amountIn) < 1n) throw new Error("Enter a positive amount.");
+      const [inputDecimals, outputDecimals] = await Promise.all([tokenDecimals(tokenIn),tokenDecimals(tokenOut)]);
+      const quote = await quoteSwap({chainId:"onyx-1",tokenIn,tokenOut,amountIn,fee,slippageBps});
+      if (!quote.executable) return reply.code(409).send({error:quote.reason});
+      return {quote:{
+        inputToken:tokenIn,outputToken:tokenOut,amountIn,inputDecimals,outputDecimals,slippageBps,wrapNative,
+        expectedOutput:quote.expectedOutput,minimumOutput:quote.minimumOutput,priceImpactBps:quote.priceImpactBps,
+        expiresAt:Date.parse(quote.expiresAt),routerFee:quote.estimatedFees.find(f=>f.label.includes("router"))?.amount,
+      }};
+    } catch (error) {
+      return reply.code(400).send({error:error instanceof Error ? error.message : "Cannot preview this pool."});
     }
   });
 
@@ -397,7 +422,8 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
         inputDecimals, outputDecimals,
         projectId: body.projectId,
         name: body.name?.trim().slice(0, 80) || "Purchase widget",
-        primaryColor: ["#bda8ff", "#85edc3", "#ffb999", "#94ceff"].find((color) => color === body.primaryColor) ?? "#bda8ff",
+        primaryColor: "#bda8ff",
+        ...widgetBrand(body),
         backgroundColor: "#080C14",
         textColor: "#F4F7FA",
         theme: "dark",
@@ -611,7 +637,9 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     const bound = await store.getBoundQuote(quote);
     const intent = bound?.intentId ? await store.getIntent(bound.intentId) : null;
     if (!intent?.hash) return reply.code(404).send({ error: "Purchase has not been submitted." });
-    return { status: intent.status, hash: intent.hash };
+    const received = bound?.chainId === "onyx-1" && intent.status === "confirmed"
+      ? await readSwapResult(intent.hash, bound).catch(() => null) : null;
+    return { status: intent.status, hash: intent.hash, received };
   });
 
   app.post("/v1/purchase/prepare", async (request, reply) => {

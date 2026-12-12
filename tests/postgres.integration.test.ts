@@ -86,6 +86,7 @@ describe("postgres persistence", () => {
     expect(await second.findProject("beta")).toMatchObject({ id: beta.id, visibility: "unlisted" });
     expect((await second.listPublicProjects()).map((project) => project.slug)).toEqual(["alpha"]);
     expect((await second.getWidget(widget.id))?.version).toBe(1);
+    expect((await second.listPublicProjects())[0]?.checkout).toEqual({id:widget.id,token:widget.outputToken});
     expect((await second.visitLink(link.code))?.visits).toBe(1);
     expect(await second.projectAnalytics(alpha.id)).toMatchObject({ events: 1 });
     await expect(second.createProject({

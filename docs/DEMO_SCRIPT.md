@@ -2,7 +2,7 @@
 
 Open the [public pilot](https://velport-production.up.railway.app) and name the network on screen. Use the [mainnet checklist](MAINNET.md) before preparing the judging submission. The Onyx app demonstrates the widget and wallet interface. Judges require a mainnet deployment.
 
-1. Open [Widget Studio](https://velport-production.up.railway.app/build/widgets) without signing in. Switch between the inline card, floating launcher and buy link.
+1. Open [Widget Studio](https://velport-production.up.railway.app/build/widgets) without signing in. Add a logo and banner, choose a color, and compare the inline card, floating launcher and magic link. Try the phone preview. Test an unpublished design with a read-only quote.
 2. Connect a founder wallet in Adena. Register a project. Choose the GRC20 key and the fee tier of an existing GnoSwap pool, enable native wrapping where appropriate and add the exact partner website origin.
 3. Save the widget. Copy its snippet, then show it in the [example partner site](SDK.md#test-an-external-origin) on a second origin. Show the same configuration as a hosted link.
 4. Check the [Onyx node](https://velport-production.up.railway.app/api/v1/networks/onyx-1/status). If it is syncing, explain the availability message and wait before demonstrating live quotes. Never present a test fixture as a real swap.

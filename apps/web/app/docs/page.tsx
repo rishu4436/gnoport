@@ -9,8 +9,8 @@ export default function DocsPage() {
     <div className="grid-2">
       <section className="panel form-panel"><h2>Set up your project</h2>
         <ol className="docs-steps">
-          <li>Try <Link className="text-link" href="/build/widgets">Widget Studio</Link>. Connect Adena and register a project.</li>
-          <li>Paste your GRC20 key including its symbol, select the pool fee tier and set the slippage limit. Enable wrapping for native GNOT.</li>
+          <li>Choose a placement in <Link className="text-link" href="/build/widgets">Widget Studio</Link>. Add your token logo, banner and accent color. Use Test to preview a quote before signing in.</li>
+          <li>Connect Adena and register your project. Paste your GRC20 key including its symbol, select the pool fee tier and set the slippage limit. Enable wrapping for native GNOT.</li>
           <li>Add each exact website origin, such as <code>https://shop.example.com</code>. Omit paths and trailing slashes. Save the widget.</li>
           <li>Copy your snippet into the page body or share the hosted buy link. Test a small purchase on Onyx.</li>
         </ol>
@@ -24,7 +24,7 @@ export default function DocsPage() {
       <section className="panel form-panel"><h2>Listen for changes</h2>
         <CopyValue value={'window.addEventListener("velport", ({ detail }) => {\n  const { type, widgetId } = detail\n  console.log(widgetId, type)\n})'} label="Copy listener" />
         <p className="muted">Use events for the interface. Before fulfilling an order, verify the chain transaction independently. Browser events can be forged.</p>
-        <a className="text-link" href="https://github.com/rishu4436/gnoport/blob/velport-onyx-pilot/docs/SDK.md">Full SDK reference ↗</a>
+        <a className="text-link" href="https://github.com/rishu4436/gnoport/blob/velport-onyx-pilot/docs/SDK.md">Full SDK reference →</a>
       </section>
       <section className="panel form-panel"><h2>Track purchases</h2>
         <p className="muted">Project Analytics counts transactions matched to the saved checkout. Keep project API keys on your server.</p>

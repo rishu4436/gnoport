@@ -4,7 +4,7 @@ import { Side } from "../../../src/side";
 
 const titles: Record<string, string> = {
   overview: "Project workspace", create: "New project", token: "Token Studio", launch: "Launch Studio",
-  liquidity: "Liquidity", widgets: "Widget Studio", links: "Purchase links", campaigns: "Campaigns",
+  liquidity: "Liquidity", widgets: "Widget Studio", links: "Magic links", campaigns: "Campaigns",
   distribution: "Distribution", analytics: "Analytics", developers: "Developers", team: "Team", settings: "Settings",
 };
 

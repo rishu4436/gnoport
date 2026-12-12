@@ -33,6 +33,10 @@ export interface WidgetConfig {
   origins: string[];
   mode: string;
   paused?: boolean;
+  logo?: string;
+  banner?: string;
+  launcher?: "pill" | "outline" | "icon";
+  placement?: "right" | "left";
   inputDecimals?: number;
   outputDecimals?: number;
   fee: number;
@@ -60,6 +64,7 @@ export interface BoundQuote {
   inputDecimals?: number;
   outputDecimals?: number;
   routerFee?: string;
+  priceImpactBps?: number | null;
   widgetVersion?: number;
   referral?: string;
 }
@@ -312,8 +317,11 @@ export class MemoryStore {
     this.events.push({ id: id("evt"), projectId, kind, at: new Date().toISOString() });
   }
 
-  listPublicProjects(): Project[] {
-    return [...this.projects.values()].filter((project) => project.visibility === "public");
+  listPublicProjects() {
+    return [...this.projects.values()].filter((project) => project.visibility === "public").map(project => {
+      const widget = this.listProjectWidgets(project.id).find(item => !item.paused);
+      return { ...project, checkout: widget ? { id: widget.id, token: widget.outputToken } : null };
+    });
   }
 
   listMemberProjects(address: string, chainId: string): Project[] {

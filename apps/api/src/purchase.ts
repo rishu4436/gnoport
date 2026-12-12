@@ -99,6 +99,7 @@ export async function createPurchaseQuote(input: QuoteRequest & {
       widgetId: input.widgetId, projectId: input.projectId, chainId: input.chainId,
       inputToken: input.tokenIn, outputToken: input.tokenOut, fee: input.fee,
       amountIn: amount, expectedOutput: quote.expectedOutput, minimumOutput: quote.minimumOutput,
+      priceImpactBps: quote.priceImpactBps,
       routerFee: quote.estimatedFees.find((fee) => fee.label.includes("router"))?.amount,
       inputDecimals: input.inputDecimals, outputDecimals: input.outputDecimals, widgetVersion: input.widgetVersion,
       route: singleHopRoute(input.tokenIn, input.tokenOut, input.fee),
@@ -223,7 +224,7 @@ export async function prepareWidgetPurchase(input: {
       deadlineUnix: savedDeadline,
       networkInfo: { chainId: network.chainId, rpcUrl },
       quote: { expectedOutput: bound.expectedOutput, expiresAt: bound.expiresAt, wrapNative: bound.wrapNative,
-        slippageBps: bound.slippageBps, routerFee: bound.routerFee, inputDecimals: bound.inputDecimals, outputDecimals: bound.outputDecimals },
+        slippageBps: bound.slippageBps, priceImpactBps: bound.priceImpactBps, routerFee: bound.routerFee, inputDecimals: bound.inputDecimals, outputDecimals: bound.outputDecimals },
       locked: { inputToken: bound.inputToken, outputToken: bound.outputToken, amountIn: bound.amountIn, minimumOutput: bound.minimumOutput, caller },
     },
   };

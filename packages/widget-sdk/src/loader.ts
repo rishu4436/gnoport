@@ -31,7 +31,7 @@ export function loaderSource(appOrigin: string): string {
         toggle.type = "button";
         toggle.textContent = "Buy token ↗";
         toggle.setAttribute("aria-expanded", "false");
-        toggle.style.cssText = "display:block;margin-left:auto;color:#161129;background:#c9b6ff;box-shadow:0 4px 18px #0c052538;border:none;border-radius:50px;font:600 15px/1.2 system-ui;padding:14px 22px;cursor:pointer";
+        toggle.style.cssText = "display:block;margin-left:auto;color:#161129;background:#c5acff;box-shadow:0 4px 18px #0c052538;border:none;border-radius:50px;font:600 15px/1.2 system-ui;padding:14px 22px;cursor:pointer";
         toggle.onclick = () => panel.hidden ? this.open() : this.close();
         root.append(toggle);
       }
@@ -43,6 +43,10 @@ export function loaderSource(appOrigin: string): string {
           return;
         }
         if (data.widgetId !== widgetId) return;
+        if (data.type === "appearance") {
+          if (floating && data.payload) this.styleLauncher(data.payload);
+          return;
+        }
         if (data.type === "resize") {
           if (Number.isFinite(data.payload?.height)) frame.style.height = Math.min(1200, Math.max(160, data.payload.height)) + "px";
           return;
@@ -51,17 +55,50 @@ export function loaderSource(appOrigin: string): string {
       };
       window.addEventListener("message", this.receive);
     }
+    styleLauncher({color, text, launcher, logo, placement}) {
+      if (!/^#[a-f0-9]{6}$/i.test(color)) return;
+      const left = placement === "left";
+      const outline = launcher === "outline";
+      const icon = launcher === "icon";
+      this.style.left = left ? "16px" : "auto";
+      this.style.right = left ? "auto" : "16px";
+      const button = this.toggleButton;
+      Object.assign(button.style, { display:"flex", alignItems:"center", justifyContent:"center",
+        gap:"9px", marginLeft:left ? "0":"auto", minHeight:"50px", minWidth:"50px",
+        background:outline ? "#101015":color, border:"1px solid "+color,
+        color:outline || text === "#fff" ? "white":"#050508", padding:icon ? "7px":"10px 18px" });
+      this.iconOnly = icon;
+      this.logo = typeof logo === "string" && logo.startsWith("data:image/webp;base64,") ? logo : "";
+      this.updateLabel();
+    }
+    updateLabel() {
+      const button = this.toggleButton;
+      if (!button) return;
+      const open = !this.panel.hidden;
+      button.setAttribute("aria-expanded", String(open));
+      button.setAttribute("aria-label", open ? "Close ×" : "Buy token ↗");
+      button.textContent = open ? "Close ×" : this.iconOnly ? "" : "Buy token ↗";
+      if (open && this.iconOnly) button.textContent = "×";
+      else if (!open && this.logo) {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = this.logo;
+        img.width = img.height = this.iconOnly ? 34 : 24;
+        img.style.borderRadius = "50%";
+        button.prepend(img);
+      } else if (!open && this.iconOnly) button.textContent = "↗";
+    }
     emit(type, payload = {}) {
       this.dispatchEvent(new CustomEvent("velport", {bubbles:true, detail:{channel,widgetId:this.getAttribute("widget-id"),type,payload}}));
     }
     open() {
       this.panel.hidden = false;
-      if (this.toggleButton) { this.toggleButton.textContent = "Close ×"; this.toggleButton.setAttribute("aria-expanded","true"); }
+      this.updateLabel();
       this.emit("open");
     }
     close() {
       this.panel.hidden = true;
-      if (this.toggleButton) { this.toggleButton.textContent = "Buy token ↗"; this.toggleButton.setAttribute("aria-expanded","false"); }
+      this.updateLabel();
       this.emit("close");
     }
     refresh() { this.frame.src = this.frame.src; }

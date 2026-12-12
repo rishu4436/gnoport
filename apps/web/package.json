@@ -9,9 +9,12 @@
     "start": "next start --port 3000"
   },
   "dependencies": {
-    "@velport/validation": "0.1.0",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
     "@velport/config": "0.1.0",
+    "@velport/validation": "0.1.0",
     "@velport/widget-sdk": "0.1.0",
+    "lucide-react": "^1.91.0",
     "next": "16.5.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

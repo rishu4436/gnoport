@@ -8,9 +8,17 @@ Register a project with Adena on Onyx. Choose a pair with existing GnoSwap liqui
 
 Add one HTTPS origin per line, including non-default ports. For example use `https://shop.example.org`. Subdomains are separate origins. Paths, trailing slashes and wildcards are rejected. An empty list enables hosted checkout only. The VPTS example allows the VELPORT site by default. Create your own widget to embed it elsewhere.
 
+## Design and preview
+
+Choose Inline, Floating button or Magic link. Preview changes at desktop and mobile sizes. Test a custom pair without publishing through the read-only preview. The VPTS example and already saved widgets support live testnet checkout. Signing always requires a separate confirmation in Adena.
+
+Choose a custom hex color, upload a square token logo and a wide banner, then select solid, outline or icon-only for a floating button. Place the launcher in either bottom corner. The browser crops and converts PNG, JPEG and WebP uploads up to 8 MB. Public designs are stored on the widget. Do not use private images. Edit design updates the existing widget and invalidates earlier quotes. Reload pages that are already open to fetch the new version.
+
+A quote is requested after 600 ms of inactivity on a valid amount. VELPORT shows the estimated impact relative to the pool's spot price after pool fees when that read is available. The signing page displays the original quote, then reads the delivered amount from the matched Onyx transaction when available. Neither the estimated output nor a browser event is proof of receipt.
+
 ## One tag
 
-Paste the saved snippet in the page body where the card should appear. Set `data-mode="floating"` for a bottom-right launcher.
+Paste the saved snippet in the page body where the card should appear. Set `data-mode="floating"` for a floating launcher.
 
 ```html
 <script defer src="https://velport-production.up.railway.app/sdk/v1/velport.js"

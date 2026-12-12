@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { post } from "./client";
 import { message, useData } from "./panels";
-import { CopyValue, Demo, SavedLinks, SavedWidget } from "./widget-kit";
+import { Studio } from "./studio";
+import { CopyValue, SavedLinks } from "./widget-kit";
 import { parseDecimalToBaseUnits } from "@velport/validation";
 import { TOKENS, tokenName, type WidgetView } from "./purchase";
 import type { ProjectView } from "./public-project";
@@ -196,28 +197,7 @@ function ProjectTools({ project, section }: { project: ProjectView; section: str
   const developers = useData<{ keys: { id: string }[]; webhooks: { id: string; url: string }[] }>(section === "developers" ? `/v1/projects/${project.id}/developers?view=${refresh}` : null);
   const refreshList = () => setRefresh(refresh + 1);
   return <>
-    {section === "widgets" && <section className="panel form-panel">
-      <h2>Create a purchase widget</h2>
-      <p className="muted">Use the token keys and fee tier of an existing GnoSwap pool. Your buyers can change the amount while the pair stays fixed.</p>
-      <ActionForm submit="Save widget" action={async (form) => {
-        await post("/v1/widgets", {
-          ...Object.fromEntries(form), projectId: project.id, fee: Number(form.get("fee")), slippageBps: Number(form.get("slippageBps")),
-          origins: text(form, "origins").split(/\s+/).filter(Boolean), wrapNative: form.has("wrapNative"),
-        });
-        refreshList();
-      }}>
-        <label>Widget name<input maxLength={80} name="name" defaultValue="Purchase widget" required /></label>
-        <label>Input token key<input name="inputToken" defaultValue={TOKENS.wugnot} required /></label>
-        <label>Output token key<input name="outputToken" placeholder={TOKENS.VPTS} required /></label>
-        <div className="grid-2"><label>Fee tier<select name="fee" defaultValue="3000"><option>100</option><option>500</option><option>3000</option><option>10000</option></select></label>
-          <label>Slippage (basis points)<input type="number" name="slippageBps" min="0" max="1000" defaultValue="50" required /></label></div>
-        <label>Accent color<select name="primaryColor"><option value="#bda8ff">Iris</option><option value="#85edc3">Mint</option><option value="#94ceff">Sky</option><option value="#ffb999">Peach</option></select></label>
-        <label>Allowed websites · one HTTPS origin per line, blank for hosted links<textarea name="origins" rows={2} placeholder="https://your-project.com" /></label>
-        <label className="check"><input type="checkbox" name="wrapNative" defaultChecked /> Wrap native GNOT</label>
-      </ActionForm>
-    </section>}
-    {section === "widgets" && widgets?.data?.widgets.map((widget) =>
-      <SavedWidget widget={widget} slug={project.slug} refresh={refreshList} key={widget.id} />)}
+    {section === "widgets" && <Studio project={project} widgets={widgets?.data?.widgets} refresh={refreshList} />}
     {section === "links" && <section className="panel form-panel">
       <h2>Share a purchase link</h2>
       {widgets?.data?.widgets.length ? <ActionForm submit="Create link" action={async (form) => {
@@ -289,7 +269,7 @@ export function BuilderPanel({ section }: { section: string }) {
   if (section === "distribution") return <Distribution session={current} />;
   if (!session) return <p role="status" className="muted">Checking wallet session…</p>;
   if (session.error) return <p className="warning" role="status">{session.error}</p>;
-  if (!current && ["widgets", "links"].includes(section)) return <Demo studio links={section === "links"} />;
+  if (!current && ["widgets", "links"].includes(section)) return <Studio links={section === "links"} />;
   if (!current) return <section className="panel empty-state"><h2>Connect your builder wallet</h2><p>Your projects and settings are tied to your verified Adena wallet.</p><Link className="btn" href="/connect">Connect wallet →</Link></section>;
   if (section === "settings") return <section className="panel form-panel"><h2>Wallet session</h2><dl className="details"><div><dt>Account</dt><dd className="break">{current.address}</dd></div><div><dt>Chain</dt><dd>{current.chainId}</dd></div></dl>
     <button className="btn-ghost" onClick={() => void post("/v1/auth/logout").then(() => location.assign("/")).catch((error) => setLogout(message(error)))}>Sign out</button>
@@ -308,6 +288,7 @@ export function BuilderPanel({ section }: { section: string }) {
   </div>;
   if (projects?.error) return <p className="warning">{projects.error}</p>;
   if (!projects) return <p className="muted">Loading your projects…</p>;
+  if (!project && section === "widgets") return <Studio signedIn />;
   if (!project) return <section className="panel empty-state"><h2>Start with a project</h2><p>Register a project to create its widgets, links, and team.</p><Link className="btn" href="/build/create">Create a project →</Link></section>;
   if (section === "overview") return <div className="grid-3">
     {projects.data?.projects.map((item) => <article className="panel project-card" key={item.id}>

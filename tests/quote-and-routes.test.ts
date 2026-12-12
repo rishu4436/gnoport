@@ -281,3 +281,20 @@ describe("swap construction", () => {
     ).toThrow(/same token/);
   });
 });
+
+describe("Onyx price and receipt", () => {
+  it("compares gross fills to spot in both directions without charging fees twice", async () => {
+    const {poolImpactBps} = await import("../packages/gnoswap-adapter/src/quote.js");
+    const sqrt = (2n << 96n).toString();
+    expect(poolImpactBps(sqrt,true,"1000000","3988000",3000)).toBe(0);
+    expect(poolImpactBps(sqrt,false,"4000000","987030",3000)).toBe(100);
+    expect(poolImpactBps("0",true,"1000000","3988000",3000)).toBeNull();
+  });
+  it("reads only a delivered amount consistent with the matched intent", async () => {
+    const {readSwapResult} = await import("../apps/api/src/market.js");
+    const Data = Buffer.from('("200000" string)\n("196211" string)\n').toString("base64");
+    const read = async () => Response.json({result:{tx_result:{ResponseBase:{Data}}}});
+    expect(await readSwapResult("ab".repeat(32),{amountIn:"200000",minimumOutput:"195000"},read)).toBe("196211");
+    expect(await readSwapResult("ab".repeat(32),{amountIn:"200000",minimumOutput:"197000"},read)).toBeNull();
+  });
+});

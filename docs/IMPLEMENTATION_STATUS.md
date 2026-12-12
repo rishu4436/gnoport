@@ -4,7 +4,7 @@
 
 Updated December 12, 2026. The [public Railway pilot](https://velport-production.up.railway.app) serves Next.js, Fastify and the reconciliation worker with a shared Postgres database. The [widget guide](SDK.md) describes inline checkout, the floating button, hosted links, website permissions and transaction events.
 
-The production build passed local cross-origin browser tests with simulated quotes, Adena and confirmation. Live Onyx status and a VPTS quote both returned HTTP 503 during the release check. A synchronized node, a genuine Adena sign-in and a purchase from a second wallet on a separate site are outstanding. Review [current blockers](BLOCKERS.md), [test results](TEST_RESULTS.md) and the [mainnet requirement](MAINNET.md).
+The production build passed local cross-origin browser tests with simulated quotes, Adena and confirmation. Onyx status recovered at 11:57 UTC. A real router simulation from the rebuilt app quoted 0.095984 VPTS for 0.1 GNOT. A genuine Adena sign-in and a purchase from a second wallet on a separate site remain outstanding. Review [current blockers](BLOCKERS.md), [test results](TEST_RESULTS.md) and the [mainnet requirement](MAINNET.md).
 
 Builder authorization uses verified wallet sessions. The workspace includes token preparation, pool and position preparation, Onyx registry and campaign calls, immediate distribution batches, analytics, team access and developer settings. Vesting schedules can be modeled and exported. Funded claim escrow is a separate contract deployment.
 

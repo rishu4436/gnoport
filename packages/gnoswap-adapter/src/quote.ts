@@ -84,6 +84,18 @@ export function interpretDrySwap(data: string, zeroForOne: boolean): { grossOut:
   return { grossOut: output.slice(1) };
 }
 
+// Compare gross pool output to the pre-swap Q64.96 spot rate after the pool fee.
+// Both sides use base units. Invert the ratio for token1 -> token0.
+export function poolImpactBps(sqrtPrice: string, zeroForOne: boolean, amountIn: string, grossOut: string, fee: number) {
+  if (!/^[1-9]\d{0,48}$/.test(sqrtPrice)) return null;
+  const square = BigInt(sqrtPrice) ** 2n;
+  const one = 1n << 192n;
+  const expected = BigInt(amountIn) * BigInt(1_000_000 - fee) * (zeroForOne ? square : one);
+  const actual = BigInt(grossOut) * 1_000_000n * (zeroForOne ? one : square);
+  if (expected <= 0n || actual > expected) return null;
+  return Number(((expected - actual)*10_000n + expected/2n) / expected);
+}
+
 export async function quoteExactInSingle(
   request: QuoteRequest,
   fetchImpl: typeof fetch = fetch,
@@ -130,15 +142,22 @@ export async function quoteExactInSingle(
   const platformFee = applyBps(interpreted.amountOut, EXECUTION_FEE_BPS);
   const minimum = minimumReceived(platformFee.net, request.slippageBps);
   let observedRouterFee: string | undefined;
+  let priceImpactBps: number | null = null;
   try {
-    const poolEval = await gnoEval(network.rpc[0]!, drySwapExpression(request.tokenIn, request.tokenOut, request.fee, request.amountIn), fetchImpl);
+    const pool = canonicalPoolPath(request.tokenIn, request.tokenOut, request.fee);
+    const [poolEval, spot] = await Promise.all([
+      gnoEval(network.rpc[0]!, drySwapExpression(request.tokenIn, request.tokenOut, request.fee, request.amountIn), fetchImpl),
+      gnoEval(network.rpc[0]!, GNOSWAP.poolPackage + ".GetSlot0SqrtPriceX96(" + quoteLiteral(pool.poolPath) + ")", fetchImpl).catch(() => null),
+    ]);
     if (poolEval.ok) {
-      const pool = canonicalPoolPath(request.tokenIn, request.tokenOut, request.fee);
       const poolResult = interpretDrySwap(poolEval.data, pool.zeroForOne);
       if (!("error" in poolResult)) {
         const gross = BigInt(poolResult.grossOut);
         const net = BigInt(interpreted.amountOut);
         if (gross >= net) observedRouterFee = (gross - net).toString();
+        if (spot?.ok && !qevalFailed(spot.data)) {
+          priceImpactBps = poolImpactBps(parseQevalStrings(spot.data)[0] ?? "", pool.zeroForOne, request.amountIn, poolResult.grossOut, request.fee);
+        }
       }
     }
   } catch {
@@ -162,7 +181,7 @@ export async function quoteExactInSingle(
       ...(observedRouterFee === undefined ? [] : [{ label: "GnoSwap router fee observed against pool DrySwap", amount: observedRouterFee, token: request.tokenOut }]),
       { label: "VELPORT execution fee", amount: platformFee.fee, token: request.tokenOut },
     ],
-    priceImpactBps: null,
+    priceImpactBps,
     blockHeight: evaluated.height,
     executable: network.capabilities.gnoswapExecution && network.featureFlags.executionEnabled && BigInt(minimum) > 0n,
     reason: network.capabilities.gnoswapExecution

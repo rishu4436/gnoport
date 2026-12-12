@@ -9,11 +9,11 @@ const titles: Record<string, string> = { overview: "Overview", trade: "Trade", b
 export default async function PersonalPage({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
   if (!titles[section]) notFound();
+  if (section === "trade") return <TradePanel />;
   return <div className="page workspace">
     <Side base="/app" items={Object.keys(titles)} current={section} />
     <div className="workspace-main">
       <div className="workspace-heading"><span className="eyebrow">Market workspace</span><h1>{titles[section]}</h1></div>
-      {section === "trade" && <TradePanel />}
       {section === "bridge" && <BridgePanel />}
       {section === "discover" && <DiscoverPanel />}
       {section === "portfolio" && <PortfolioPanel />}
