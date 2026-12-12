@@ -17,7 +17,13 @@ export interface ProjectView {
   chainId: string;
 }
 
-export function PublicProject({ slug, code, buy, widgetId }: { slug?: string; code?: string; buy?: boolean; widgetId?: string }) {
+interface ProjectRoute { slug?: string; code?: string; buy?: boolean; widgetId?: string }
+
+export function PublicProject(props: ProjectRoute) {
+  return <ProjectBody key={JSON.stringify([props.slug, props.code, props.widgetId])} {...props} />;
+}
+
+function ProjectBody({ slug, code, buy, widgetId }: ProjectRoute) {
   const [data, setData] = useState<{ project: ProjectView; widget: WidgetView | null; amount?: string | null }>();
   const [message, setMessage] = useState("");
 

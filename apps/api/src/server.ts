@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+import { tokenDecimals } from "./token-units.js";
 import { createHash } from "node:crypto";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
@@ -5,7 +7,7 @@ import { assistantReply, listTools, runReadOnlyTool } from "@velport/ai-tools";
 import { quoteBridge } from "@velport/bridge-adapter";
 import { BRIDGE, EXECUTION_FEE_BPS, GNOSWAP, WUGNOT, getNetwork, listNetworks } from "@velport/config";
 import { executionDisabled, MemoryStore, type ProductStore, type Project, type Role } from "@velport/database";
-import { readNetworkStatus } from "@velport/gno-client";
+import { onyx, readNetworkStatus } from "@velport/gno-client";
 import { assertTokenKey, quoteExactInSingle, type QuoteRequest } from "@velport/gnoswap-adapter";
 import type { SwapQuote } from "@velport/transaction-engine";
 import { analyzeToken } from "@velport/risk-engine";
@@ -18,7 +20,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { verifyAdenaProof } from "./adena-proof.js";
 import { deployManifest, ONYX_DEPLOYER, readOnyxAccount, VPTS_TOKEN } from "./onyx-deploy.js";
 import { createPurchaseQuote, createWidgetQuote, prepareWidgetPurchase, type PurchaseClient } from "./purchase.js";
-import { readOnyxDeployments } from "./discover.js";
+import { cachedDeployments, deploymentSnapshot } from "./discover.js";
 import { loadTradeCandles } from "./market.js";
 import { reconcileIntent } from "./reconcile.js";
 import { assertPublicWebhookUrl } from "./ssrf.js";
@@ -28,7 +30,21 @@ export interface ApiOptions {
   readonly store?: ProductStore;
   readonly origin?: string;
   readonly logger?: boolean;
+  readonly ready?: () => Promise<{ rpcUrl: string }>;
+  readonly gatewayKey?: string;
   readonly quoteSwap?: (request: QuoteRequest) => Promise<SwapQuote>;
+}
+
+function parseOrigins(values: string[]) {
+  if (!Array.isArray(values) || values.length > 30) throw new Error("Provide up to 30 website origins.");
+  return [...new Set(values.map((value) => {
+    const url = new URL(value);
+    if (url.origin !== value || (url.protocol !== "https:" &&
+        !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)))) {
+      throw new Error("Use HTTPS origins without a trailing slash or path.");
+    }
+    return url.origin;
+  }))];
 }
 
 function slugify(value: string): string {
@@ -57,6 +73,9 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     }
     return { current, project };
   }
+  const quoteSwap = options.quoteSwap ?? ((request: QuoteRequest) =>
+    quoteExactInSingle(request, request.chainId === "onyx-1" ? onyx.read : fetch));
+  const ready = options.ready ?? onyx.status;
   const hits = new Map<string, { count: number; reset: number }>();
   app.addHook("onRequest", async (request, reply) => {
     const requestOrigin = request.headers.origin;
@@ -65,7 +84,11 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     }
     const now = Date.now();
     if (hits.size > 4096) for (const [ip, hit] of hits) if (hit.reset < now) hits.delete(ip);
-    const key = request.ip;
+    if (request.url === "/v1/health") return;
+    const client = request.headers["x-velport-client"];
+    const trusted = options.gatewayKey && request.headers["x-velport-gateway"] === options.gatewayKey
+      && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.ip);
+    const key = trusted && typeof client === "string" && isIP(client) ? client : request.ip;
     const current = hits.get(key);
     if (!current || current.reset < now) {
       hits.set(key, { count: 1, reset: now + 60_000 });
@@ -75,13 +98,19 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     if (current.count > 180) return reply.code(429).send({ error: "Too many requests. Wait a minute and try again." });
   });
 
-  app.get("/v1/health", async () => ({
-    ok: true,
-    product: "VELPORT",
-    executionFeeBps: EXECUTION_FEE_BPS,
-    executionDisabled: executionDisabled(),
-    store: store instanceof MemoryStore ? "memory" : "postgres",
-  }));
+  app.get("/v1/health", async (_, reply) => {
+    if (!(store instanceof MemoryStore)) {
+      try { await store.checkDatabase(); }
+      catch { return reply.code(503).send({ ok: false, error: "Database unavailable." }); }
+    }
+    return {
+      ok: true,
+      product: "VELPORT",
+      executionFeeBps: EXECUTION_FEE_BPS,
+      executionDisabled: executionDisabled(),
+      store: store instanceof MemoryStore ? "memory" : "postgres",
+    };
+  });
 
   app.get("/v1/networks", async () => ({ networks: listNetworks() }));
 
@@ -111,13 +140,14 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
 
   app.get("/v1/discover", async () => {
     const projects = await store.listPublicProjects();
-    const deployments = await readOnyxDeployments();
     return {
       projects,
-      deployments,
+      ...cachedDeployments(),
       note: "Live means a public qeval reached the package. It is not a volume, holder, or price ranking.",
     };
   });
+
+  app.get("/v1/onyx/deployments", async () => deploymentSnapshot());
 
   app.get("/v1/notifications", async (request, reply) => {
     const projectId = (request.query as { projectId?: string }).projectId;
@@ -134,7 +164,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       return { id, configuredChainId: network.chainId, live: null, note: "No public status check for this network in this process." };
     }
     try {
-      const status = await readNetworkStatus(id);
+      const status = id === "onyx-1" ? await onyx.status() : await readNetworkStatus(id);
       return { id, configuredChainId: network.chainId, live: status };
     } catch (error) {
       return reply.code(503).send({ error: error instanceof Error ? error.message : "Status failed." });
@@ -155,10 +185,10 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
         id: GNOSWAP.observedPools[0]?.token1,
         chainId: "onyx-1",
         symbol: "GNS",
-        decimals: null,
+        decimals: GNOSWAP.gnsDecimals,
         packagePath: "gno.land/r/gnoswap/gns",
         verified: true,
-        decimalsNote: "GetDecimals() is not exported. Amounts stay in base units.",
+        decimalsNote: "GNS exposes Decimals() on Onyx.",
       },
     ],
     bridge: BRIDGE.assets,
@@ -174,7 +204,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     if (!project) return reply.code(404).send({ error: "Project not found." });
     const widgets = await store.listProjectWidgets(project.id);
     const requested = (request.query as { widget?: string }).widget;
-    const widget = requested ? widgets.find((item) => item.id === requested) : widgets[0];
+    const widget = requested ? widgets.find((item) => item.id === requested) : widgets.find((item) => !item.paused);
     return { project, widget: widget ?? null };
   });
 
@@ -199,7 +229,11 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
   app.post("/v1/projects/:id/team", async (request, reply) => {
     const { id } = request.params as { id: string };
     const { project } = await projectRole(request, id, ["owner"]);
-    const { address, role } = (request.body ?? {}) as { address?: string; role?: Role };
+    const { address, role, remove } = (request.body ?? {}) as { address?: string; role?: Role; remove?: boolean };
+    if (remove === true && address && address !== project.ownerAddress) {
+      await store.removeMember(id, address);
+      return { members: await store.listMembers(id) };
+    }
     if (!address || !role || role === "owner" || !memberRoles.includes(role) || address === project.ownerAddress) {
       return reply.code(400).send({ error: "Provide a different wallet and a valid member role." });
     }
@@ -241,7 +275,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     if (!body.chainId || !body.tokenIn || !body.tokenOut || !body.amountIn) {
       return reply.code(400).send({ error: "chainId, tokenIn, tokenOut, and amountIn are required." });
     }
-    const quote = await quoteExactInSingle({
+    const quote = await quoteSwap({
       chainId: body.chainId,
       tokenIn: body.tokenIn,
       tokenOut: body.tokenOut,
@@ -320,6 +354,26 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     }
   });
 
+  app.get("/v1/projects/:id/links", async (request) => {
+    const { id } = request.params as { id: string };
+    await projectRole(request, id, memberRoles);
+    return { links: await store.listLinks(id) };
+  });
+
+  app.post("/v1/widgets/:id/settings", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const widget = await store.getWidget(id);
+    if (!widget) return reply.code(404).send({ error: "Widget not found." });
+    await projectRole(request, widget.projectId, ["owner", "admin", "editor"]);
+    const { origins, paused } = (request.body ?? {}) as { origins?: string[]; paused?: boolean };
+    try {
+      const sites = origins === undefined ? widget.origins : parseOrigins(origins);
+      return { widget: await store.saveWidget({ ...widget, origins: sites, paused: typeof paused === "boolean" ? paused : widget.paused }) };
+    } catch {
+      return reply.code(400).send({ error: "Enter valid HTTPS site origins without a path." });
+    }
+  });
+
   app.post("/v1/widgets", async (request, reply) => {
     const body = request.body as { projectId?: string; address?: string; name?: string; origins?: string[]; inputToken?: string; outputToken?: string; slippageBps?: number; primaryColor?: string; fee?: number; wrapNative?: boolean };
     if (!body?.projectId) return reply.code(400).send({ error: "projectId is required." });
@@ -337,17 +391,13 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       if (inputToken === outputToken) throw new Error("Select two different tokens.");
       const slippageBps = body.slippageBps ?? 50;
       if (!Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps > 1000) throw new Error("Slippage must be between 0 and 1000 basis points.");
-      const origins = (body.origins ?? []).map((value) => {
-        const url = new URL(value);
-        if (url.origin !== value || (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname))) {
-          throw new Error("Use complete HTTPS origins without a trailing slash or path.");
-        }
-        return url.origin;
-      });
+      const origins = parseOrigins(body.origins ?? []);
+      const [inputDecimals, outputDecimals] = await Promise.all([tokenDecimals(inputToken), tokenDecimals(outputToken)]);
       const widget = await store.saveWidget({
+        inputDecimals, outputDecimals,
         projectId: body.projectId,
-        name: body.name || "Purchase widget",
-        primaryColor: body.primaryColor || "#39E8B4",
+        name: body.name?.trim().slice(0, 80) || "Purchase widget",
+        primaryColor: ["#bda8ff", "#85edc3", "#ffb999", "#94ceff"].find((color) => color === body.primaryColor) ?? "#bda8ff",
         backgroundColor: "#080C14",
         textColor: "#F4F7FA",
         theme: "dark",
@@ -376,7 +426,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       parentOrigin: typeof parent === "string" ? parent : "",
       amountIn: body.amountIn ?? "",
       client: body,
-      quoteSwap: options.quoteSwap,
+      quoteSwap,
     });
     return reply.code(result.status).send(result.body);
   });
@@ -392,7 +442,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       store,
       widgetId: id,
       quoteId: body.quoteId,
-      caller: body.caller,
+      caller: body.caller, ready,
       client: body,
     });
     return reply.code(result.status).send(result.body);
@@ -402,7 +452,8 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     const { id } = request.params as { id: string };
     const widget = await store.getWidget(id);
     if (!widget) return reply.code(404).send({ error: "Widget not found." });
-    return { widget };
+    const project = await store.getProject(widget.projectId);
+    return { widget, project: project && { slug: project.slug, name: project.name } };
   });
 
   app.post("/v1/links", async (request, reply) => {
@@ -411,8 +462,9 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     await projectRole(request, body.projectId, ["owner", "admin", "editor"]);
     const widget = body.widgetId
       ? await store.getWidget(body.widgetId) : (await store.listProjectWidgets(body.projectId))[0];
-    if (!widget || widget.projectId !== body.projectId) return reply.code(400).send({ error: "Create or select a widget for this project first." });
+    if (!widget || widget.paused || widget.projectId !== body.projectId) return reply.code(400).send({ error: "Create or select a widget for this project first." });
     try {
+      if (body.amount && parseBaseUnits(body.amount) === 0n) throw new Error("Set a positive amount or leave the amount blank.");
       const link = await store.createLink({
         projectId: body.projectId, widgetId: widget.id, mode: "buy",
         inputToken: widget.inputToken, outputToken: widget.outputToken,
@@ -535,6 +587,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     const widgetId = link ? link.widgetId : body.widgetId;
     const widget = widgetId ? await store.getWidget(widgetId) : link ? (await store.listProjectWidgets(link.projectId))[0] : null;
     if ((link || widgetId) && (!widget || (link && widget.projectId !== link.projectId))) return reply.code(409).send({ error: "This purchase has no configured widget." });
+    if (widget?.paused) return reply.code(409).send({ error: "This widget is paused." });
     const project = widget ? await store.getProject(widget.projectId) : null;
     if (widget && !project) return reply.code(404).send({ error: "Project not found." });
     const tokenIn = link?.inputToken || widget?.inputToken || body.tokenIn || WUGNOT.tokenKey;
@@ -547,16 +600,25 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       tokenIn, tokenOut, fee: widget?.fee ?? body.fee ?? 3000,
       slippageBps: widget?.slippageBps ?? body.slippageBps ?? 50, wrapNative,
       amountIn: link?.amount ?? body.amountIn ?? "", parentOrigin: origin,
-      referral: link?.referral, quoteSwap: options.quoteSwap,
+      widgetVersion: widget?.version, inputDecimals: widget?.inputDecimals, outputDecimals: widget?.outputDecimals,
+      referral: link?.referral, quoteSwap,
     });
     return reply.code(result.status).send(result.body);
+  });
+
+  app.get("/v1/purchase/:quote/status", async (request, reply) => {
+    const { quote } = request.params as { quote: string };
+    const bound = await store.getBoundQuote(quote);
+    const intent = bound?.intentId ? await store.getIntent(bound.intentId) : null;
+    if (!intent?.hash) return reply.code(404).send({ error: "Purchase has not been submitted." });
+    return { status: intent.status, hash: intent.hash };
   });
 
   app.post("/v1/purchase/prepare", async (request, reply) => {
     if (executionDisabled()) return reply.code(423).send({ error: "New purchase preparation is paused." });
     const body = (request.body ?? {}) as PurchaseClient & { quoteId?: string };
     if (!body.quoteId || !body.caller) return reply.code(400).send({ error: "A quote and caller are required." });
-    const result = await prepareWidgetPurchase({ store, quoteId: body.quoteId, caller: body.caller, client: body });
+    const result = await prepareWidgetPurchase({ store, quoteId: body.quoteId, caller: body.caller, client: body, ready });
     return reply.code(result.status).send(result.body);
   });
 

@@ -15,6 +15,11 @@ export default function ConnectPage() {
     setStatus("");
     try {
       const session = await signInWithAdena();
+      const next = new URLSearchParams(location.search).get("next");
+      if (next === "/build/widgets" || next === "/build/links") {
+        location.assign(next);
+        return;
+      }
       setWallet(session.address);
       window.dispatchEvent(new Event("velport-session"));
     } catch (error) {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { TradeForm } from "../src/purchase";
+import { Demo } from "../src/widget-kit";
 
 const paths = [
   { label: "Discover", title: "Find projects", description: "Browse projects and check which packages are live on Onyx.", href: "/discover", mark: "◈" },
@@ -12,17 +12,17 @@ export default function HomePage() {
     <section className="landing">
       <div className="page landing-inner">
         <div className="hero-copy">
-          <span className="eyebrow hero-eyebrow"><i /> Distribution infrastructure for Gno.land</span>
-          <h1>Bring your token<br /> <em>to market.</em></h1>
-          <p>Launch a project, access GnoSwap liquidity, and give buyers a way to swap from anywhere you share a link.</p>
+          <span className="eyebrow hero-eyebrow"><i /> Token checkout for Gno.land</span>
+          <h1>Your token.<br /><em>Any website.</em></h1>
+          <p>Embed a buy button or share a purchase link. Your community can swap through GnoSwap and approve the purchase in Adena.</p>
           <div className="actions">
-            <Link className="btn hero-btn" href="/build/overview">Open Builder <span aria-hidden="true">→</span></Link>
-            <Link className="btn-ghost hero-btn" href="/discover">Explore projects <span aria-hidden="true">→</span></Link>
+            <Link className="btn hero-btn" href="/build/widgets">Create a widget <span aria-hidden="true">→</span></Link>
+            <Link className="btn-ghost hero-btn" href="/buy/vpts-onyx">Try checkout <span aria-hidden="true">→</span></Link>
           </div>
         </div>
         <div className="hero-product">
           <div aria-hidden="true" className="orbital-grid" />
-          <TradeForm />
+          <Demo />
         </div>
       </div>
     </section>

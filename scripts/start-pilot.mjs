@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -9,7 +10,7 @@ if (![webPort, apiPort].every((port) => Number.isInteger(port) && port > 0 && po
   throw new Error("The web and API require different valid ports.");
 }
 
-const env = { ...process.env, NODE_ENV: "production", APP_ORIGIN: new URL(origin).origin };
+const env = { ...process.env, VELPORT_GATEWAY_KEY: randomBytes(32).toString("hex"), NODE_ENV: "production", APP_ORIGIN: new URL(origin).origin };
 const children = new Set();
 let stopping = false;
 

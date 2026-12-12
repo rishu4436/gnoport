@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { GNOSWAP, WUGNOT, getNetwork } from "@velport/config";
 import type { Session } from "@velport/database";
-import { gnoEval } from "@velport/gno-client";
+import { gnoEval, onyx } from "@velport/gno-client";
 import { createPoolMessages, mintPositionMessages, packagePathFromTokenKey } from "@velport/gnoswap-adapter";
 import { addPackageMessage, generateGrc20, type TokenDraft } from "@velport/token-generator";
 import { assertGnoAddress, isPackagePath, parseBaseUnits } from "@velport/validation";
@@ -123,7 +123,7 @@ export async function readPortfolio(address: string) {
     { symbol: "VPTS", path: VPTS_TOKEN.slice(0, -5) },
   ];
   const balances = await Promise.all(tokens.map(async ({ symbol, path }) => {
-    const result = await gnoEval(ONYX_RPC, `${path}.BalanceOf(address(${JSON.stringify(address)}))`).catch(() => null);
+    const result = await gnoEval(ONYX_RPC, `${path}.BalanceOf(address(${JSON.stringify(address)}))`, onyx.read).catch(() => null);
     return { symbol, balance: result?.ok ? /\("?([0-9]+)"? (?:u?int\d*|string)\)/.exec(result.data)?.[1] ?? null : null, decimals: 6 };
   }));
   const account = await bank;

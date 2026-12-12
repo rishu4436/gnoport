@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, post } from "./client";
 import type { ProjectView } from "./public-project";
-import { TOKENS, TradeForm, tokenAmount } from "./purchase";
+import { TOKENS, TradeForm, tokenAmount, tokenName } from "./purchase";
 
 export function useData<T>(path: string | null) {
   const [result, setResult] = useState<{ path: string; data?: T; error?: string }>();
@@ -23,19 +23,22 @@ export function message(error: unknown): string {
 }
 
 export function TradePanel() {
-  const chart = useData<{ candles: { hash: string; blockHeight: number; outputPerToken: string; amountOut: string; amountIn: string }[]; partial: boolean; reason: string }>("/v1/markets/onyx-1/candles");
+  const [pair, setPair] = useState<[string, string]>([TOKENS.wugnot, TOKENS.VPTS]);
+  const [input, output] = pair;
+  const selected = input === TOKENS.wugnot && output === TOKENS.VPTS;
+  const chart = useData<{ candles: { hash: string; blockHeight: number; outputPerToken: string; amountOut: string; amountIn: string }[]; partial: boolean; reason: string }>(selected ? "/v1/markets/onyx-1/candles" : null);
   const candles = chart?.data?.candles ?? [];
   return <div className="trading-layout">
-    <TradeForm />
+    <TradeForm onPair={(a, b) => setPair([a,b])} />
     <section className="panel market-panel">
-      <div className="card-bar"><div><span className="eyebrow">Indexed market</span><h2>VPTS / wugnot</h2></div><span className="subtle-badge">{candles.length} indexed</span></div>
+      <div className="card-bar"><div><span className="eyebrow">Indexed market</span><h2>{tokenName(output)} / {tokenName(input)}</h2></div><span className="subtle-badge">{candles.length} indexed</span></div>
       {candles.length ? <>
         <div className="market-hero"><strong>{tokenAmount(candles.at(-1)!.outputPerToken, TOKENS.VPTS)}</strong><span>VPTS per wugnot</span></div>
         <div className="market-chart" aria-label="Indexed VPTS output per wugnot">
           {candles.map((candle) => <div key={candle.hash} title={`Block ${candle.blockHeight}`} style={{ height: `${Math.max(4, Number(candle.outputPerToken) * 95 / Math.max(...candles.map(({ outputPerToken }) => Number(outputPerToken)), 1))}%` }} />)}
         </div>
         <p className="muted">{chart?.data?.partial ? "Partial indexer history" : "Indexed swap history"}</p>
-      </> : <p className="muted">{chart?.error || chart?.data?.reason || "Reading indexed liquidity…"}</p>}
+      </> : <p className="muted">{selected ? chart?.error || chart?.data?.reason || "Reading indexed liquidity…" : "Indexed history is unavailable for this pair."}</p>}
       <dl className="details"><div><dt>Network</dt><dd>Onyx testnet</dd></div><div><dt>Venue</dt><dd>GnoSwap</dd></div><div><dt>VELPORT fee</dt><dd>0%</dd></div></dl>
     </section>
   </div>;
@@ -69,7 +72,9 @@ export function BridgePanel() {
 }
 
 export function DiscoverPanel() {
-  const response = useData<{ projects: ProjectView[]; deployments: { path: string; live: boolean }[] }>("/v1/discover");
+  const response = useData<{ projects: ProjectView[] }>("/v1/projects");
+  const [retry, setRetry] = useState(0);
+  const checks = useData<{ deployments: { path: string; live: boolean }[]; checkedAt: number }>("/v1/onyx/deployments?refresh=" + retry);
   const [search, setSearch] = useState("");
   const projects = response?.data?.projects.filter((project) => [project.name, project.category, project.description].join(" ").toLowerCase().includes(search.trim().toLowerCase())) ?? [];
   return <div className="discover-layout">
@@ -86,8 +91,11 @@ export function DiscoverPanel() {
     </section>
     <section className="panel">
       <div className="card-bar"><h2>Onyx deployments</h2><span className="network-badge"><i /> Testnet</span></div>
-      <ul className="stack-list">{response?.data?.deployments.map((item) => <li key={item.path}>
-        <span>{item.path.split("/").at(-1)}</span><span className={item.live ? "ok" : "warning"}>{item.live ? "Reachable" : "Unavailable"}</span>
+      {!checks && <p className="muted">Checking Onyx…</p>}
+      {checks?.data && <small className="muted">Last checked {new Date(checks.data.checkedAt).toLocaleTimeString()}</small>}
+      {(checks?.error || checks?.data?.deployments.some((d) => !d.live)) && <p className="warning">Some Onyx reads are unavailable. <button className="text-link" onClick={() => setRetry(retry + 1)}>Retry</button></p>}
+      <ul className="stack-list">{checks?.data?.deployments.map((item) => <li key={item.path}>
+        <span>{item.path.split("/").at(-1)}</span><span className={item.live ? "ok" : "warning"}>{item.live ? "Reachable" : "Unverified"}</span>
       </li>)}</ul>
     </section>
   </div>;

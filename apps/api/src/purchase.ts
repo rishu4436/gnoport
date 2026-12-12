@@ -1,3 +1,4 @@
+import { OnyxUnavailable } from "@velport/gno-client";
 import { getNetwork } from "@velport/config";
 import type { BoundQuote, ProductStore } from "@velport/database";
 import { buildPurchaseMessages, quoteExactInSingle, singleHopRoute, type QuoteRequest, type VmCall } from "@velport/gnoswap-adapter";
@@ -53,6 +54,7 @@ export async function createWidgetQuote(input: {
 }): Promise<{ status: number; body: Record<string, unknown> }> {
   const widget = await input.store.getWidget(input.widgetId);
   if (!widget) return { status: 404, body: { error: "Widget not found." } };
+  if (widget.paused) return { status: 409, body: { error: "This widget is paused." } };
   if (!input.parentOrigin || !widget.origins.includes(input.parentOrigin)) {
     return { status: 403, body: { error: "This origin is not allowed to use the widget." } };
   }
@@ -67,6 +69,7 @@ export async function createWidgetQuote(input: {
     store: input.store, widgetId: widget.id, projectId: project.id, chainId: project.chainId,
     tokenIn: widget.inputToken, tokenOut: widget.outputToken, fee: widget.fee,
     slippageBps: widget.slippageBps, wrapNative: widget.wrapNative, amountIn: input.amountIn,
+    widgetVersion: widget.version, inputDecimals: widget.inputDecimals, outputDecimals: widget.outputDecimals,
     parentOrigin: input.parentOrigin, quoteSwap: input.quoteSwap, nowMs: input.nowMs,
   });
 }
@@ -78,10 +81,14 @@ export async function createPurchaseQuote(input: QuoteRequest & {
   wrapNative: boolean;
   parentOrigin: string;
   referral?: string;
+  widgetVersion?: number;
+  inputDecimals?: number;
+  outputDecimals?: number;
   quoteSwap?: QuoteSwap;
 }): Promise<{ status: number; body: Record<string, unknown> }> {
   try {
     const amount = parseBaseUnits(input.amountIn).toString();
+    if (amount === "0") throw new Error("Enter an amount greater than zero.");
     const quoteSwap = input.quoteSwap ?? quoteExactInSingle;
     const quote = await quoteSwap({
       chainId: input.chainId, tokenIn: input.tokenIn, tokenOut: input.tokenOut,
@@ -92,13 +99,15 @@ export async function createPurchaseQuote(input: QuoteRequest & {
       widgetId: input.widgetId, projectId: input.projectId, chainId: input.chainId,
       inputToken: input.tokenIn, outputToken: input.tokenOut, fee: input.fee,
       amountIn: amount, expectedOutput: quote.expectedOutput, minimumOutput: quote.minimumOutput,
+      routerFee: quote.estimatedFees.find((fee) => fee.label.includes("router"))?.amount,
+      inputDecimals: input.inputDecimals, outputDecimals: input.outputDecimals, widgetVersion: input.widgetVersion,
       route: singleHopRoute(input.tokenIn, input.tokenOut, input.fee),
       slippageBps: input.slippageBps, expiresAt: Date.parse(quote.expiresAt),
       parentOrigin: input.parentOrigin, wrapNative: input.wrapNative, referral: input.referral,
     });
     return { status: 201, body: { quote: bound } };
   } catch (error) {
-    return { status: 400, body: { error: error instanceof Error ? error.message : "Quote unavailable." } };
+    return { status: error instanceof OnyxUnavailable ? 503 : 400, body: { error: error instanceof Error ? error.message : "Quote unavailable." } };
   }
 }
 
@@ -137,12 +146,20 @@ export async function prepareWidgetPurchase(input: {
   widgetId?: string;
   quoteId: string;
   caller: string;
+  ready?: () => Promise<{ rpcUrl: string }>;
   client: PurchaseClient;
   nowMs?: number;
 }): Promise<{ status: number; body: Record<string, unknown> }> {
   const bound = await input.store.getBoundQuote(input.quoteId);
   if (!bound || (input.widgetId !== undefined && bound.widgetId !== input.widgetId)) return { status: 404, body: { error: "Quote not found." } };
   if (bound.consumed) return { status: 409, body: { error: "This quote was already submitted." } };
+  if (bound.projectId) {
+    const widgetId = bound.widgetId.startsWith("link:") ? (await input.store.getLink(bound.widgetId.slice(5)))?.widgetId : bound.widgetId;
+    const widget = widgetId && await input.store.getWidget(widgetId);
+    if (!widget || widget.paused || (bound.widgetVersion !== undefined && bound.widgetVersion !== widget.version)) {
+      return { status: 409, body: { error: "This widget has changed or paused. Open a fresh purchase." } };
+    }
+  }
   const now = input.nowMs ?? Date.now();
   if (bound.expiresAt <= now) return { status: 409, body: { error: "This quote has expired. Request a new one." } };
   try {
@@ -160,6 +177,8 @@ export async function prepareWidgetPurchase(input: {
   if (!network?.featureFlags.executionEnabled) {
     return { status: 409, body: { error: network?.featureFlags.reason ?? "Execution is disabled." } };
   }
+  const rpcUrl = input.ready ? (await input.ready()).rpcUrl : network.rpc[0] ?? "";
+  if (input.ready && bound.expiresAt <= Date.now()) return { status: 409, body: { error: "This quote expired. Request a new one." } };
   const deadlineUnix = Math.floor(now / 1000) + 10 * 60;
   let messages: VmCall[] = [];
   if (!bound.intentId) {
@@ -202,7 +221,9 @@ export async function prepareWidgetPurchase(input: {
       })),
       memo: saved.memo ?? `VELPORT ${intent.id}`,
       deadlineUnix: savedDeadline,
-      networkInfo: { chainId: network.chainId, rpcUrl: network.rpc[0] ?? "" },
+      networkInfo: { chainId: network.chainId, rpcUrl },
+      quote: { expectedOutput: bound.expectedOutput, expiresAt: bound.expiresAt, wrapNative: bound.wrapNative,
+        slippageBps: bound.slippageBps, routerFee: bound.routerFee, inputDecimals: bound.inputDecimals, outputDecimals: bound.outputDecimals },
       locked: { inputToken: bound.inputToken, outputToken: bound.outputToken, amountIn: bound.amountIn, minimumOutput: bound.minimumOutput, caller },
     },
   };

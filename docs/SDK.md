@@ -1,22 +1,64 @@
-# SDK
+# VELPORT widget v1
 
-## HTML
+[Widget Studio](https://velport-production.up.railway.app/build/widgets) · [VPTS checkout](https://velport-production.up.railway.app/buy/vpts-onyx) · [Developer guide](https://velport-production.up.railway.app/docs)
+
+## Set up
+
+Register a project with Adena on Onyx. Choose a pair with existing GnoSwap liquidity. Enter both full token keys and the pool’s fee tier. The common 3000 tier represents 0.3%. For native GNOT, choose `gno.land/r/gnoland/wugnot.wugnot` as input and enable wrapping. The widget swaps one exact input amount against a single pool. Each widget has a fixed destination token. Quotes depend on current liquidity and a synchronized Onyx node.
+
+Add one HTTPS origin per line, including non-default ports. For example use `https://shop.example.org`. Subdomains are separate origins. Paths, trailing slashes and wildcards are rejected. An empty list enables hosted checkout only. The VPTS example allows the VELPORT site by default. Create your own widget to embed it elsewhere.
+
+## One tag
+
+Paste the saved snippet in the page body where the card should appear. Set `data-mode="floating"` for a bottom-right launcher.
 
 ```html
-<script src="https://YOUR_VELPORT_DOMAIN/sdk/v1/velport.js" defer></script>
-<velport-widget project-id="PROJECT_ID" widget-id="WIDGET_ID" theme="dark"></velport-widget>
+<script defer src="https://velport-production.up.railway.app/sdk/v1/velport.js"
+  data-widget-id="YOUR_WIDGET_ID" data-mode="inline"></script>
 ```
 
-Replace the domain after deployment. Locally it is `http://localhost:3000/sdk/v1/velport.js`.
+For a client-rendered site, load the script once without data attributes and mount the element when the page is ready. The optional project-id must match the saved widget.
 
-The loader creates an iframe to `/embed/widget`. It ignores messages whose origin is not the VELPORT origin.
+```html
+<script defer src="https://velport-production.up.railway.app/sdk/v1/velport.js"></script>
+<velport-widget widget-id="YOUR_WIDGET_ID" mode="floating"></velport-widget>
+```
 
-## React
+Allow the VELPORT origin in both script-src and frame-src. Allow popups opened by a user click. Wallet permissions, review and signing use a top-level VELPORT page. The host cannot choose the recipient, contract calls, minimum output, slippage or fee tier. A buyer can connect first or wait until review. They can always use the hosted page if the browser blocks embedded checkout.
 
-`@velport/widget-sdk` exports `parseEnvelope`, `signingSession`, and `loaderSource`. A host should pass `projectId` and `widgetId` only. Amounts and recipients are loaded from the stored widget.
+## Controls and events
 
-## HTTP
+```js
+window.addEventListener("velport", ({ detail }) => {
+  const { widgetId, type, payload } = detail
+  if (type === "submitted") console.log(widgetId, payload.chainId, payload.hash)
+})
+await customElements.whenDefined("velport-widget")
+const card = document.querySelector("velport-widget")
+// Use card.open(), card.close(), card.refresh() or card.destroy() as needed.
+```
 
-The API in `apps/api` implements `/v1/networks`, `/v1/projects`, `/v1/quotes/swap`, `/v1/quotes/bridge`, `/v1/quotes/cross-chain`, `/v1/tokens/preview`, `/v1/widgets`, `/v1/links`, `/v1/analytics/projects/:id`, `/v1/webhooks`, `/v1/ai/ask`, and `/v1/health`.
+The event bubbles from the element. The SDK validates iframe source and origin. Browser events are UI signals only. Check the transaction on chain before delivering goods, granting access or crediting an order. Keep API keys off the client.
 
-Preparation never signs.
+| Event | Meaning |
+| --- | --- |
+| loaded, open, close | Authorized embed ready or visibility changed |
+| quote_received | amountIn, expectedOutput and minimumOutput in base units |
+| quote_error | Simulation unavailable or amount rejected |
+| review_opened, review_closed | Review popup started or closed before submission |
+| wallet_connected, signature_requested, wallet_error | Review reached a wallet stage or needs attention |
+| submitted | Transaction hash saved for tracking |
+| confirmed, failed | Server reconciliation returned a final state |
+
+If a popup closes after submission, the widget polls the saved result. If the browser blocks the popup, the manual fallback tab shows its own result. A host should retain the hash before calling refresh or destroy. The API is under `/api/v1` on the public domain. Analytics keys are read-only per project. Pausing a widget stops new quotes and preparation for its hosted, linked and embedded purchases. It cannot cancel a request already sent to a wallet.
+
+## Test an external origin
+
+Add `http://127.0.0.1:3010` to allowed websites on a saved widget. In a local checkout run the following and open http://127.0.0.1:3010.
+
+```sh
+VELPORT_WEB_ORIGIN=https://velport-production.up.railway.app \
+VELPORT_WIDGET_ID=YOUR_WIDGET_ID VELPORT_MODE=inline npm run dev:embed
+```
+
+Switch the mode to floating to test the launcher. Test a denied origin by opening the same server with a different hostname. For automated browser checks install Python Playwright and Chromium, then run `npm run build:web` and `npm run test:browser`. Ports 3918–3920 must be free. The fixture has an in-memory API and simulated quotes, Adena and final confirmation. The landing page, partner iframe, SDK, hosted links, signing handoff and status messages use the production web build.

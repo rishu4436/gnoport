@@ -77,7 +77,7 @@ export const NETWORKS = {
     family: "gno",
     environment: "testnet",
     name: "Gno.land Onyx testnet",
-    rpc: ["https://rpc.onyx.testnets.gno.land:443"],
+    rpc: ["https://rpc.onyx.testnets.gno.land:443", "https://rpc.latest.testnets.gno.land:443"],
     indexer: "https://indexer.onyx.testnets.gno.land/graphql",
     explorer: "https://gnoscan.io",
     realmBrowser: "https://onyx.testnets.gno.land",

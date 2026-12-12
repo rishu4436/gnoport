@@ -1,3 +1,4 @@
+import { onyx } from "@velport/gno-client";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,7 +73,7 @@ export function deployManifest() {
 }
 
 export async function readOnyxAccount(address: string): Promise<{ coins: string; sequence: string; accountNumber: string } | null> {
-  const response = await fetch(`${ONYX_RPC}/abci_query?path=%22auth/accounts/${address}%22`);
+  const response = await onyx.read(`${ONYX_RPC}/abci_query?path=%22auth/accounts/${address}%22`);
   if (!response.ok) return null;
   const body = (await response.json()) as { result?: { response?: { ResponseBase?: { Data?: string } } } };
   const raw = body.result?.response?.ResponseBase?.Data;

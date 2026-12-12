@@ -109,10 +109,23 @@ export class PostgresStore {
   constructor(private readonly pool: pg.Pool) {}
 
   static async connect(connectionString: string): Promise<PostgresStore> {
-    const pool = new pg.Pool({ connectionString, max: 10 });
+    const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 3000, query_timeout: 10_000 });
     const store = new PostgresStore(pool);
     await pool.query(SCHEMA);
     return store;
+  }
+
+  async checkDatabase() {
+    await this.pool.query("SELECT 1");
+  }
+
+  async listLinks(projectId: string): Promise<MagicLink[]> {
+    const result = await this.pool.query("SELECT * FROM velport_links WHERE project_id = $1 ORDER BY id", [projectId]);
+    return result.rows.map(rowToLink);
+  }
+
+  async removeMember(projectId: string, address: string) {
+    await this.pool.query("DELETE FROM velport_members WHERE project_id = $1 AND address = $2 AND role <> 'owner'", [projectId, address]);
   }
 
   async close(): Promise<void> {

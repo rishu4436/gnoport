@@ -154,6 +154,7 @@ const purchaseStore = new MemoryStore();
 const seen: QuoteRequest[] = [];
 const purchaseApp = await createServer({
     store: purchaseStore,
+    ready: async () => ({ rpcUrl: "https://rpc.onyx.testnets.gno.land" }),
     origin: "http://localhost:3000",
     quoteSwap: async (request) => {
       seen.push(request);
@@ -311,5 +312,46 @@ describe("locked widget purchase", () => {
       payload: { quoteId, caller },
     });
     expect(stale.statusCode).toBe(409);
+  });
+});
+
+describe("saved widget settings", () => {
+  it("invalidates prepared quotes and locks links across pause and resume", async () => {
+    const local = new MemoryStore();
+    const app = await createServer({
+      store: local, ready: async () => ({rpcUrl:"https://rpc.onyx.testnets.gno.land"}),
+      quoteSwap: async () => ({ executable:true, minimumOutput:"80", expectedOutput:"81", estimatedFees:[],
+        expiresAt:new Date(Date.now()+60_000).toISOString() } as unknown as SwapQuote),
+    });
+    try {
+      const headers = {cookie:"velport_session=" + local.openSession({address:owner,chainId:"onyx-1",expiresAt:Date.now()+60000}).id};
+      const send = (url: string, payload: object) => app.inject({method:"POST",url,headers,payload});
+      const projectId = (await send("/v1/projects",{name:"Studio"})).json().project.id;
+      const id = (await send("/v1/widgets",{projectId,wrapNative:true,origins:["https://sample.com"]})).json().widget.id;
+      const settings = "/v1/widgets/" + id + "/settings";
+      expect((await app.inject({ method:"POST", url:settings,payload:{paused:true} })).statusCode).toBe(401);
+      expect((await send(settings,{origins:["https://sample.com/path"]})).statusCode).toBe(400);
+      expect((await send("/v1/links",{projectId,widgetId:id,amount:"0"})).statusCode).toBe(400);
+      const linkCode = (await send("/v1/links",{projectId,widgetId:id,amount:"100000"})).json().link.code;
+      const quote = (await send("/v1/purchase/quote",{linkCode,amountIn:"250000"})).json().quote;
+      expect(quote.amountIn).toBe("100000");
+      const prepare = () => send("/v1/purchase/prepare",{quoteId:quote.id,caller:owner});
+      expect((await prepare()).json().quote.outputDecimals).toBe(6);
+      expect((await send(settings,{paused:true})).statusCode).toBe(200);
+      expect((await prepare()).statusCode).toBe(409);
+      for (const payload of [{linkCode},{widgetId:id,amountIn:"100000"}]) {
+        expect((await send("/v1/purchase/quote",payload)).statusCode).toBe(409);
+      }
+      await send(settings,{paused:false,origins:["https://another.example"]});
+      expect((await prepare()).statusCode).toBe(409);
+      expect((await send("/v1/purchase/quote",{linkCode})).statusCode).toBe(201);
+      expect((await app.inject({method:"GET",url:"/v1/projects/"+projectId+"/links",headers})).json().links).toHaveLength(1);
+      const team = "/v1/projects/"+projectId+"/team";
+      await send(team,{address:other,role:"developer"});
+      expect(local.role(projectId,other)).toBe("developer");
+      await send(team,{address:other,remove:true});
+      expect(local.role(projectId,other)).toBeNull();
+      expect((await send(team,{address:owner,remove:true})).statusCode).toBe(400);
+    } finally { await app.close(); }
   });
 });

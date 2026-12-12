@@ -11,6 +11,7 @@ export interface StatusResult {
   readonly chainId: string;
   readonly height: string;
   readonly catchingUp: boolean;
+  readonly blockTime?: string;
 }
 
 interface AbciResponse {
@@ -29,7 +30,7 @@ interface AbciResponse {
 export async function gnoEval(rpc: string, expression: string, fetchImpl: typeof fetch = fetch): Promise<EvalResult> {
   const data = Buffer.from(expression, "utf8").toString("hex");
   const url = `${rpc.replace(/\/$/, "")}/abci_query?path=%22vm/qeval%22&data=0x${data}`;
-  const response = await fetchImpl(url);
+  const response = await fetchImpl(url, { signal: AbortSignal.timeout(11_000) });
   if (!response.ok) {
     return { ok: false, data: "", log: `RPC HTTP ${response.status}`, height: null };
   }
@@ -56,15 +57,15 @@ export function qevalFailed(data: string): boolean {
 }
 
 export async function gnoStatus(rpc: string, fetchImpl: typeof fetch = fetch): Promise<StatusResult> {
-  const response = await fetchImpl(`${rpc.replace(/\/$/, "")}/status`);
+  const response = await fetchImpl(`${rpc.replace(/\/$/, "")}/status`, { signal: AbortSignal.timeout(3200), redirect: "error" });
   if (!response.ok) throw new Error(`Status request failed with HTTP ${response.status}.`);
   const body = (await response.json()) as {
-    result?: { node_info?: { network?: string }; sync_info?: { latest_block_height?: string; catching_up?: boolean } };
+    result?: { node_info?: { network?: string }; sync_info?: { latest_block_height?: string; latest_block_time?: string; catching_up?: boolean } };
   };
   const chainId = body.result?.node_info?.network;
   const height = body.result?.sync_info?.latest_block_height;
   if (!chainId || !height) throw new Error("Status response did not include a chain id and height.");
-  return { chainId, height, catchingUp: Boolean(body.result?.sync_info?.catching_up) };
+  return { chainId, height, blockTime: body.result?.sync_info?.latest_block_time, catchingUp: body.result?.sync_info?.catching_up !== false };
 }
 
 export async function readTransaction(rpc: string, hash: string, fetchImpl: typeof fetch = fetch): Promise<"submitted" | "confirmed" | "failed" | "unknown"> {

@@ -126,9 +126,10 @@ export async function quoteExactInSingle(
   }
   const interpreted = interpretRouterDrySwap(evaluated.data);
   if ("error" in interpreted) return { ...base, reason: interpreted.error };
+  if (interpreted.amountIn !== request.amountIn) return { ...base, reason: "This pool cannot fill the full amount. Try a smaller amount." };
   const platformFee = applyBps(interpreted.amountOut, EXECUTION_FEE_BPS);
   const minimum = minimumReceived(platformFee.net, request.slippageBps);
-  let observedRouterFee = "0";
+  let observedRouterFee: string | undefined;
   try {
     const poolEval = await gnoEval(network.rpc[0]!, drySwapExpression(request.tokenIn, request.tokenOut, request.fee, request.amountIn), fetchImpl);
     if (poolEval.ok) {
@@ -141,7 +142,7 @@ export async function quoteExactInSingle(
       }
     }
   } catch {
-    observedRouterFee = "0";
+    // The router result remains valid when the optional pool comparison is unavailable.
   }
   return {
     ...base,
@@ -158,7 +159,7 @@ export async function quoteExactInSingle(
       },
     ],
     estimatedFees: [
-      { label: "GnoSwap router fee observed against pool DrySwap", amount: observedRouterFee, token: request.tokenOut },
+      ...(observedRouterFee === undefined ? [] : [{ label: "GnoSwap router fee observed against pool DrySwap", amount: observedRouterFee, token: request.tokenOut }]),
       { label: "VELPORT execution fee", amount: platformFee.fee, token: request.tokenOut },
     ],
     priceImpactBps: null,
@@ -210,6 +211,7 @@ export async function quoteExactInRoute(
   if (!evaluated.ok) return { ...base, reason: evaluated.log || "Router simulation did not return data." };
   const interpreted = interpretRouterDrySwap(evaluated.data);
   if ("error" in interpreted) return { ...base, reason: interpreted.error };
+  if (interpreted.amountIn !== request.amountIn) return { ...base, reason: "This pool cannot fill the full amount. Try a smaller amount." };
   const platformFee = applyBps(interpreted.amountOut, EXECUTION_FEE_BPS);
   const minimum = minimumReceived(platformFee.net, request.slippageBps);
   const sameToken = request.tokenIn === request.tokenOut;

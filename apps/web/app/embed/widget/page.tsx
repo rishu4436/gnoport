@@ -9,7 +9,7 @@ function WidgetBody() {
   const widget = params.get("widget") || "";
   return (
     <div className="page embed-page">
-      {widget && widget !== "preview" ? <LockedPurchase widgetId={widget} /> : <p className="lede">Add a widget id to load a saved purchase.</p>}
+      {widget && widget !== "preview" ? <LockedPurchase key={widget} widgetId={widget} projectId={params.get("project") ?? undefined} /> : <p className="lede">Add a widget id to load a saved purchase.</p>}
     </div>
   );
 }

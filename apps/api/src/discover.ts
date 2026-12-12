@@ -1,4 +1,4 @@
-import { gnoEval } from "@velport/gno-client";
+import { gnoEval, onyx } from "@velport/gno-client";
 import { ONYX_DEPLOYER, ONYX_RPC } from "./onyx-deploy.js";
 
 const CHECKS: { path: string; expression: string }[] = [
@@ -11,16 +11,31 @@ const CHECKS: { path: string; expression: string }[] = [
   { path: `gno.land/p/${ONYX_DEPLOYER}/distribution`, expression: `gno.land/p/${ONYX_DEPLOYER}/distribution.MarkClaimed` },
 ];
 
-function packageMissing(log: string): boolean {
-  return /not found|InvalidPkgPath|unknown package/i.test(log);
+export async function readOnyxDeployments(fetchImpl: typeof fetch = onyx.read) {
+  return Promise.all(CHECKS.map(async (check) => {
+    const result = await gnoEval(ONYX_RPC, check.expression, fetchImpl).catch(() => null);
+    return { path: check.path, live: result?.ok ?? false,
+      detail: result?.ok ? result.data.slice(0, 180) : "Unable to verify this package on Onyx." };
+  }));
 }
 
-export async function readOnyxDeployments(fetchImpl?: typeof fetch): Promise<{ path: string; live: boolean; detail: string }[]> {
-  const rows = await Promise.all(CHECKS.map(async (check) => {
-    const result = await gnoEval(ONYX_RPC, check.expression, fetchImpl).catch(() => null);
-    if (!result) return { path: check.path, live: false, detail: "Onyx RPC unavailable." };
-    const live = result.ok || (result.log.length > 0 && !result.log.startsWith("RPC HTTP") && !packageMissing(result.log));
-    return { path: check.path, live, detail: result.ok ? result.data.slice(0, 180) : result.log.slice(0, 180) };
-  }));
-  return rows;
+// Only cache informational package checks, never an executable price.
+let snapshot: ReturnType<typeof readOnyxDeployments> | undefined;
+let checkedAt = 0;
+let last: { deployments: Awaited<ReturnType<typeof readOnyxDeployments>>; checkedAt: number } | undefined;
+export function cachedDeployments() {
+  void deploymentSnapshot();
+  return { deployments: last?.deployments ?? [], checkedAt: last?.checkedAt ?? null, checking: last?.checkedAt !== checkedAt };
+}
+export function deploymentSnapshot() {
+  if (!snapshot || Date.now() - checkedAt > 30_000) {
+    checkedAt = Date.now();
+    const started = checkedAt;
+    snapshot = readOnyxDeployments().then((deployments) => {
+      if (started === checkedAt) last = { deployments, checkedAt: started };
+      return deployments;
+    });
+  }
+  const at = checkedAt;
+  return snapshot.then((deployments) => ({ deployments, checkedAt: at }));
 }

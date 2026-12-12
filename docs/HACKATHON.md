@@ -1,5 +1,11 @@
 # Gnome Tavern
 
+## December 11 update · mainnet is required
+
+The organizer notice supplied on December 12 supersedes the earlier testnet-only deployment guidance. Judges review the Gno.land mainnet build. A Railway site and a passing Onyx GPAS result alone are insufficient. See [the mainnet checklist](MAINNET.md).
+
+## Earlier event details
+
 Source: https://dorahacks.io/hackathon/gnome-tavern/detail read on 2026-12-05.
 
 - Submissions are open from 2026-11-23 01:00 UTC to 2026-12-18 01:00 UTC.
@@ -16,6 +22,6 @@ The page says project names cannot use the "Gno" prefix or branding that implies
 
 The application brand is VELPORT. That name does not use the "Gno" prefix. The GitHub repository remains `rishu4436/gnoport`. A nearby product named Veilport exists; see `docs/BRAND.md`. This file does not supply text to paste into the DoraHacks form.
 
-## Not done
+## Evidence
 
-Onyx realms from this repository are deployed. The hashes are in `docs/DEPLOYMENT.md`. No demo video has been recorded. No submission has been filed.
+The Onyx transaction hashes are in [DEPLOYMENT.md](DEPLOYMENT.md). Confirm the current BUIDL, demo video, original signing account, mainnet link and saved submission in DoraHacks. The repository does not establish submission or screening status.

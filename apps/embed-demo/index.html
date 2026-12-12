@@ -2,19 +2,40 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Harbor embed demo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Harbor · Community token</title>
     <style>
-      body { margin: 0; font-family: Inter, sans-serif; background: #f6f4ef; color: #1b1a17; }
-      main { max-width: 880px; margin: 0 auto; padding: 32px 16px 64px; }
-      velport-widget { display: block; min-height: 460px; }
+      * {box-sizing:border-box}
+      body { margin:0; font:16px/1.6 system-ui,sans-serif; background:radial-gradient(circle at 80% 50%,#b7dce2,transparent 50%),#f3f3eb; color:#14383c; min-height:100vh; }
+      header,main {width:min(1050px,92%);margin:auto;display:flex;align-items:center;gap:24px;justify-content:space-between}
+      header {border-bottom:1px solid #18434833;padding:19px 0;font-size:14px}
+      header strong {font-size:22px;letter-spacing:-1px}
+      main {padding:9vh 0}
+      h1 {font:500 clamp(46px,6.5vw,86px)/1.02 Georgia,serif; letter-spacing:-.05em; margin:.35em 0}
+      p {max-width:42ch}
+      aside {flex:0 1 410px;min-width:0}
+      small {text-transform:uppercase;letter-spacing:.1em}
+      output {display:block;font-size:.83rem;margin-top:8px;text-align:center}
+      @media(max-width:790px){main{display:block; padding:28px 0}aside{max-width:440px}}
     </style>
   </head>
   <body>
+    <header><strong>◒ Harbor</strong><span>Example partner site</span></header>
     <main>
-      <p>Harbor is an example host. This page is a separate origin from VELPORT.</p>
-      <h1>Buy the project token here</h1>
-      <script src="__VELPORT_WEB_ORIGIN__/sdk/v1/velport.js" defer></script>
-      <!-- widget -->
+      <section>
+        <small>Community token · Onyx</small>
+        <h1>Join our<br>community.</h1>
+        <p>Try a testnet swap here. Check the token and minimum amount in VELPORT before you approve it in Adena.</p>
+      </section>
+      <aside>
+        <script>
+          window.addEventListener("velport", ({detail}) => {
+            document.querySelector("output").textContent = "Widget event · " + detail.type.replaceAll("_", " ");
+          });
+        </script>
+        <!-- widget -->
+        <output aria-live="polite"></output>
+      </aside>
     </main>
   </body>
 </html>

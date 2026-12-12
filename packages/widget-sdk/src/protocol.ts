@@ -2,7 +2,12 @@ export const WIDGET_CHANNEL = "velport.widget.v1";
 const LEGACY_CHANNEL = "gnoport.widget.v1";
 
 export type WidgetEventName =
+  | "open"
+  | "close"
+  | "review_closed"
+  | "quote_error"
   | "loaded"
+  | "wallet_error"
   | "wallet_connected"
   | "quote_received"
   | "review_opened"

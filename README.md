@@ -1,6 +1,10 @@
 # VELPORT
 
-Launch. Connect. Grow.
+[Try a widget](https://velport-production.up.railway.app/build/widgets) · [Buy VPTS on Onyx](https://velport-production.up.railway.app/buy/vpts-onyx) · [Integration guide](docs/SDK.md)
+
+Give a Gno.land project a hosted purchase page, a shareable buy link and a buy button for its website. Buyers review an exact-input GnoSwap quote and approve the purchase with Adena.
+
+**Gnome Tavern update** · A mainnet deployment by the original testnet signer is required for judging. [Deadlines and read-only verification](docs/MAINNET.md). The public checkout is an Onyx testnet pilot.
 
 VELPORT is distribution infrastructure for the Gno.land economy. People discover projects, request executable quotes, and sign with their own wallets. Founders register a project, generate a reviewed GRC20 package, and embed a purchase widget. GnoSwap remains the liquidity venue.
 
@@ -12,7 +16,7 @@ VELPORT is an independent product. It is not operated, endorsed, or partnered wi
 - Live single-hop GnoSwap quotes. Mainnet sending stays off.
 - A purchase is counted only when the chain transaction matches the calls saved with the intent. A successful unrelated hash is not confirmation.
 - Bridge parameter reads stay on mainnet. Onyx has no lock realm. No bridge transfer has been sent.
-- The embed demo takes `VELPORT_PROJECT_ID` and `VELPORT_WIDGET_ID` from the environment. It does not ship a local widget id.
+- The embed demo takes `VELPORT_WEB_ORIGIN`, `VELPORT_WIDGET_ID` and an optional `VELPORT_MODE` from the environment.
 - Local key scripts read `VELPORT_KEY_PASSPHRASE`. They do not contain a password.
 
 The application connects verified Adena sessions to builder permissions and shares the same signing flow across Trade, hosted purchases, magic links, and embeds. Postgres stores submitted intents and the worker reconciles them with Onyx.
@@ -22,12 +26,15 @@ The recorded customer swap was signed from a CLI wallet. A genuine Adena ownersh
 ## Local development
 
 ```bash
-npm install
-npm test
-npm run dev:api
+npm ci
+npm run test:offline
+# Run each development service in its own terminal
+VELPORT_SEED_ONYX_DEMO=1 npm run dev:api
 npm run dev:web
 npm run dev:embed
 ```
+
+Run `npm run test:live` for public RPC checks or `npm test` for both suites. For the simulated cross-origin checkout see [the SDK tests](docs/SDK.md#test-an-external-origin).
 
 The web app is http://localhost:3000. The API is http://localhost:4000. The embed demo is http://127.0.0.1:3010.
 

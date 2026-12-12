@@ -34,7 +34,7 @@ export function outputPerToken(amountIn: string, amountOut: string): string {
 }
 
 export function candleFromRow(row: IndexedTx, tokenIn: string, tokenOut: string): TradeCandle | null {
-  const call = row.messages?.map((message) => message.value).find((value) => value?.func === "ExactInSingleSwapRoute" && value.args?.includes(tokenIn) && value.args?.includes(tokenOut));
+  const call = row.messages?.map((message) => message.value).find((value) => value?.func === "ExactInSingleSwapRoute" && value.args?.[0] === tokenIn && value.args?.[1] === tokenOut);
   if (!call || !row.hash || !row.block_height || row.response?.error) return null;
   const amounts = parseSwapAmounts(row.response?.data ?? "");
   if (!amounts) return null;
@@ -73,17 +73,18 @@ export async function loadTradeCandles(input: {
       response { data error }
     }
   }`;
-  if (input.chainId !== "onyx-1" || input.tokenOut !== VPTS_TOKEN) {
+  if (input.chainId !== "onyx-1" || input.tokenOut !== VPTS_TOKEN || input.tokenIn !== "gno.land/r/gnoland/wugnot.wugnot") {
     return { candles: [], available: false, partial: false, reason: "No indexed window is configured for this pair. An empty series is not a flat price.", source };
   }
   const candles: TradeCandle[] = [];
   let cursor = VPTS_POOL_HEIGHT - 1;
   let latest = 0;
   let partial = false;
+  const deadline = AbortSignal.timeout(7500);
   try {
     for (let page = 0; page < 15; page += 1) {
       const response = await fetchImpl(source, {
-        method: "POST",
+        method: "POST", signal: deadline,
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ query, variables: { height: cursor } }),
       });

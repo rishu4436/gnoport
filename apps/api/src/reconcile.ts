@@ -1,7 +1,7 @@
 import { confirmIntent } from "@velport/analytics-sdk";
 import { getNetwork } from "@velport/config";
 import type { Intent, ProductStore } from "@velport/database";
-import { readTransaction, readTransactionBody } from "@velport/gno-client";
+import { onyx, readTransaction, readTransactionBody } from "@velport/gno-client";
 import { matchSavedIntent } from "@velport/transaction-engine";
 import { deliverWebhooks } from "./notify.js";
 
@@ -12,7 +12,7 @@ export async function reconcileIntent(store: ProductStore, intent: Intent) {
     return { intent, chainStatus: intent.status, matched: intent.status === "confirmed", matchReason: "Final result recorded." };
   }
 
-  const fetchWithTimeout: typeof fetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(12_000) });
+  const fetchWithTimeout: typeof fetch = (url, init) => (intent.chainId === "onyx-1" ? onyx.read : fetch)(url, { ...init, signal: AbortSignal.timeout(12_000) });
   const chainStatus = await readTransaction(rpc, intent.hash, fetchWithTimeout).catch(() => "unknown" as const);
   const bytes = chainStatus === "confirmed" && intent.expectation
     ? await readTransactionBody(rpc, intent.hash, fetchWithTimeout).catch(() => null)

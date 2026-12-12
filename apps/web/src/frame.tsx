@@ -8,6 +8,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
       <div className="topbar-inner">
         <Link href="/" className="brand"><Mark /> VELPORT</Link>
         <nav className="nav" aria-label="Main navigation">
+          <Link href="/build/widgets">Widget Studio</Link>
           <Link href="/discover">Discover</Link>
           <Link href="/app/trade">Trade</Link>
           <Link href="/build/overview">Build</Link>

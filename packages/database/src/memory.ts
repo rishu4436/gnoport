@@ -32,6 +32,9 @@ export interface WidgetConfig {
   slippageBps: number;
   origins: string[];
   mode: string;
+  paused?: boolean;
+  inputDecimals?: number;
+  outputDecimals?: number;
   fee: number;
   wrapNative: boolean;
 }
@@ -54,6 +57,10 @@ export interface BoundQuote {
   wrapNative: boolean;
   consumed: boolean;
   intentId: string | null;
+  inputDecimals?: number;
+  outputDecimals?: number;
+  routerFee?: string;
+  widgetVersion?: number;
   referral?: string;
 }
 
@@ -359,6 +366,14 @@ export class MemoryStore {
 
   getWidget(id: string): WidgetConfig | null {
     return this.widgets.get(id) ?? null;
+  }
+
+  listLinks(projectId: string): MagicLink[] {
+    return [...this.links.values()].filter((link) => link.projectId === projectId);
+  }
+
+  removeMember(projectId: string, address: string) {
+    this.members.get(projectId)?.delete(address);
   }
 
   visitLink(code: string): MagicLink | null {

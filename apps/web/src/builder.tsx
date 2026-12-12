@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { post } from "./client";
 import { message, useData } from "./panels";
-import { TOKENS, type WidgetView } from "./purchase";
+import { CopyValue, Demo, SavedLinks, SavedWidget } from "./widget-kit";
+import { parseDecimalToBaseUnits } from "@velport/validation";
+import { TOKENS, tokenName, type WidgetView } from "./purchase";
 import type { ProjectView } from "./public-project";
 import { broadcast, walletAccount } from "./wallet";
 
@@ -21,7 +23,9 @@ interface Transaction {
 function ActionForm({ children, submit, action }: { children: ReactNode; submit: string; action: (form: FormData) => Promise<void> }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  return <form action={async (data) => {
+  return <form onSubmit={async (event) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
     setError("");
     setBusy(true);
     try { await action(data); }
@@ -32,16 +36,6 @@ function ActionForm({ children, submit, action }: { children: ReactNode; submit:
     <button className="btn" disabled={busy}>{busy ? "Working…" : submit}</button>
     {error && <p className="warning" role="status">{error}</p>}
   </form>;
-}
-
-function CopyValue({ value, label }: { value: string; label: string }) {
-  const [state, setState] = useState(label);
-  return <div className="copy-box">
-    <pre className="output">{value}</pre>
-    <button className="btn-ghost" type="button" onClick={() => {
-      void navigator.clipboard.writeText(value).then(() => setState("Copied")).catch(() => setState("Select text to copy"));
-    }}>{state}</button>
-  </div>;
 }
 
 function ProjectForm() {
@@ -194,6 +188,7 @@ function RegistryPanel({ project, session }: { project: ProjectView; session: Wa
 function ProjectTools({ project, section }: { project: ProjectView; section: string }) {
   const [generated, setGenerated] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [teamError, setTeamError] = useState("");
   const widgets = useData<{ widgets: WidgetView[] }>(section === "links" || section === "widgets" ? `/v1/projects/${project.id}/widgets?view=${refresh}` : null);
   const team = useData<{ members: { address: string; role: string }[] }>(section === "team" ? `/v1/projects/${project.id}/team?view=${refresh}` : null);
   const analytics = useData<{ events: number; confirmedAttributed: number }>(section === "analytics" ? `/v1/analytics/projects/${project.id}` : null);
@@ -202,40 +197,53 @@ function ProjectTools({ project, section }: { project: ProjectView; section: str
   const refreshList = () => setRefresh(refresh + 1);
   return <>
     {section === "widgets" && <section className="panel form-panel">
-      <h2>Purchase widget</h2>
+      <h2>Create a purchase widget</h2>
+      <p className="muted">Use the token keys and fee tier of an existing GnoSwap pool. Your buyers can change the amount while the pair stays fixed.</p>
       <ActionForm submit="Save widget" action={async (form) => {
-        const { widget } = await post<{ widget: WidgetView }>("/v1/widgets", {
+        await post("/v1/widgets", {
           ...Object.fromEntries(form), projectId: project.id, fee: Number(form.get("fee")), slippageBps: Number(form.get("slippageBps")),
           origins: text(form, "origins").split(/\s+/).filter(Boolean), wrapNative: form.has("wrapNative"),
         });
-        setGenerated(`<script src="${location.origin}/sdk/v1/velport.js" defer></script>\n<velport-widget project-id="${project.id}" widget-id="${widget.id}"></velport-widget>`);
         refreshList();
       }}>
-        <label>Widget name<input name="name" defaultValue="Purchase widget" required /></label>
+        <label>Widget name<input maxLength={80} name="name" defaultValue="Purchase widget" required /></label>
         <label>Input token key<input name="inputToken" defaultValue={TOKENS.wugnot} required /></label>
         <label>Output token key<input name="outputToken" placeholder={TOKENS.VPTS} required /></label>
         <div className="grid-2"><label>Fee tier<select name="fee" defaultValue="3000"><option>100</option><option>500</option><option>3000</option><option>10000</option></select></label>
           <label>Slippage (basis points)<input type="number" name="slippageBps" min="0" max="1000" defaultValue="50" required /></label></div>
-        <label>Allowed embed origins<textarea name="origins" rows={2} placeholder="https://your-project.com" /></label>
+        <label>Accent color<select name="primaryColor"><option value="#bda8ff">Iris</option><option value="#85edc3">Mint</option><option value="#94ceff">Sky</option><option value="#ffb999">Peach</option></select></label>
+        <label>Allowed websites · one HTTPS origin per line, blank for hosted links<textarea name="origins" rows={2} placeholder="https://your-project.com" /></label>
         <label className="check"><input type="checkbox" name="wrapNative" defaultChecked /> Wrap native GNOT</label>
       </ActionForm>
-      {generated && <CopyValue value={generated} label="Copy embed snippet" />}
-      {widgets?.data?.widgets.length ? <ul className="stack-list">{widgets.data.widgets.map((item) => <li key={item.id}><span>{item.name}</span><Link className="text-link" href={`/buy/${project.slug}?widget=${encodeURIComponent(item.id)}`}>Hosted purchase →</Link></li>)}</ul> : null}
     </section>}
+    {section === "widgets" && widgets?.data?.widgets.map((widget) =>
+      <SavedWidget widget={widget} slug={project.slug} refresh={refreshList} key={widget.id} />)}
     {section === "links" && <section className="panel form-panel">
       <h2>Share a purchase link</h2>
       {widgets?.data?.widgets.length ? <ActionForm submit="Create link" action={async (form) => {
-        const { path } = await post<{ path: string }>("/v1/links", { ...Object.fromEntries(form), projectId: project.id });
+        const widget = widgets.data?.widgets.find((item) => item.id === text(form, "widgetId"));
+        if (!widget) throw new Error("Select a widget.");
+        const decimals = widget.inputDecimals ?? (Object.values(TOKENS).some((value) => value === widget.inputToken) ? 6 : 0);
+        const amount = text(form, "amount") ? parseDecimalToBaseUnits(text(form, "amount"), decimals) : "";
+        const { path } = await post<{ path: string }>("/v1/links", { ...Object.fromEntries(form), amount, projectId: project.id });
+        refreshList();
         setGenerated(location.origin + path);
       }}>
-        <label>Widget<select name="widgetId">{widgets.data.widgets.map((widget) => <option key={widget.id} value={widget.id}>{widget.name}</option>)}</select></label>
-        <div className="grid-2"><label>Fixed amount (optional, base units)<input name="amount" inputMode="numeric" /></label><label>Referral tag (optional)<input name="referral" maxLength={100} /></label></div>
+        <label>Widget<select name="widgetId">{widgets.data.widgets.map((widget) => <option key={widget.id} value={widget.id} disabled={widget.paused}>{widget.name} · {widget.wrapNative ? "GNOT" : tokenName(widget.inputToken)} → {tokenName(widget.outputToken)} {widget.paused ? "(paused)" : ""}</option>)}</select></label>
+        <div className="grid-2"><label>Fixed pay amount (optional)<input name="amount" inputMode="decimal" placeholder="0.1" /></label><label>Referral tag (optional)<input name="referral" maxLength={100} /></label></div>
       </ActionForm> : <p className="muted">Create a widget in <Link className="text-link" href="/build/widgets">Widget Studio</Link> before creating a link.</p>}
-      {generated && <><CopyValue value={generated} label="Copy purchase link" /><a className="text-link" href={generated}>Open link →</a></>}
+      {generated && <a className="text-link" href={generated}>Open new link →</a>}
+      <SavedLinks project={project.id} refresh={refresh} />
     </section>}
     {section === "team" && <section className="panel form-panel">
       <h2>Project team</h2>
-      <ul className="stack-list">{team?.data?.members.map((member) => <li key={member.address}><span className="break">{member.address}</span><span className="subtle-badge">{member.role}</span></li>)}</ul>
+      <ul className="stack-list">{team?.data?.members.map((member) => <li key={member.address}><span className="break">{member.address}</span><span className="subtle-badge">{member.role}</span>
+        {member.role !== "owner" && <button className="btn-ghost" onClick={() => {
+          setTeamError("");
+          void post("/v1/projects/" + project.id + "/team", { address: member.address, remove: true })
+            .then(refreshList).catch((error) => setTeamError(message(error)));
+        }}>Remove</button>}</li>)}</ul>
+      {teamError && <p className="warning">{teamError}</p>}
       <ActionForm submit="Save member" action={async (form) => { await post(`/v1/projects/${project.id}/team`, Object.fromEntries(form)); refreshList(); }}>
         <div className="grid-2"><label>Wallet address<input name="address" placeholder="g1…" required /></label><label>Role<select name="role"><option>editor</option><option>admin</option><option>analytics</option><option>developer</option></select></label></div>
       </ActionForm>
@@ -281,6 +289,7 @@ export function BuilderPanel({ section }: { section: string }) {
   if (section === "distribution") return <Distribution session={current} />;
   if (!session) return <p role="status" className="muted">Checking wallet session…</p>;
   if (session.error) return <p className="warning" role="status">{session.error}</p>;
+  if (!current && ["widgets", "links"].includes(section)) return <Demo studio links={section === "links"} />;
   if (!current) return <section className="panel empty-state"><h2>Connect your builder wallet</h2><p>Your projects and settings are tied to your verified Adena wallet.</p><Link className="btn" href="/connect">Connect wallet →</Link></section>;
   if (section === "settings") return <section className="panel form-panel"><h2>Wallet session</h2><dl className="details"><div><dt>Account</dt><dd className="break">{current.address}</dd></div><div><dt>Chain</dt><dd>{current.chainId}</dd></div></dl>
     <button className="btn-ghost" onClick={() => void post("/v1/auth/logout").then(() => location.assign("/")).catch((error) => setLogout(message(error)))}>Sign out</button>
