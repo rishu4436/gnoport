@@ -76,7 +76,7 @@ export function quoteBridge(input: {
     executable: network.capabilities.bridgeExecution && network.featureFlags.executionEnabled,
     reason: network.capabilities.bridgeExecution
       ? "Bridge parameters were read from gnoland-1. Execution still requires a wallet signature."
-      : "Parameters are live reads from gnoland-1. Sending stays disabled until a funded transfer is verified.",
+      : "Reference values only. Check current fees and limits on the official mainnet bridge. Sending is disabled.",
   };
 }
 

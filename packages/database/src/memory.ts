@@ -18,6 +18,8 @@ export interface Project {
 }
 
 export interface WidgetConfig {
+  autoRoute?: boolean;
+  showBridge?: boolean;
   id: string;
   projectId: string;
   version: number;
@@ -44,6 +46,7 @@ export interface WidgetConfig {
 }
 
 export interface BoundQuote {
+  routing?: import("@velport/transaction-engine").SwapQuote["routing"];
   id: string;
   widgetId: string;
   projectId: string | null;

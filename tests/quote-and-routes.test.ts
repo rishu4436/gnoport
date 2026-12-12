@@ -203,7 +203,7 @@ describe("swap construction", () => {
     expect(messages[0]?.value.send).toBe("1000000ugnot");
   });
 
-  it("uses ExactInSwapRoute for a continuous multi-hop path", () => {
+  it("rejects unverified multi-hop paths even when they are continuous", () => {
     const route = "gno.land/r/gnoswap/gns.GNS:gno.land/r/gnoland/wugnot.wugnot:3000*POOL*gno.land/r/gnoland/wugnot.wugnot:gno.land/r/demo/token.TOK:3000";
     const quote = sampleQuote();
     expect(() =>

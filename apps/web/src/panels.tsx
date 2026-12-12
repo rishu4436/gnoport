@@ -58,32 +58,7 @@ export function TradePanel() {
   </div>;
 }
 
-export function BridgePanel() {
-  const [result, setResult] = useState<{ executable: boolean; fee: string; reason: string; trust: string[] }>();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function quote(data: FormData) {
-    setBusy(true);
-    setError("");
-    try {
-      const body = await post<{ quote: typeof result }>("/v1/quotes/bridge", {
-        sourceChainId: "gnoland-1", asset: data.get("asset"), amount: data.get("amount"), recipient: data.get("recipient"),
-      });
-      setResult(body.quote);
-    } catch (failure) { setResult(undefined); setError(message(failure)); }
-    finally { setBusy(false); }
-  }
-  return <section className="panel form-panel">
-    <div className="card-bar"><h2>Gno.land → Solana</h2><span className="subtle-badge">Read-only</span></div>
-    <form action={quote}>
-      <div className="grid-2"><label>Asset<select name="asset"><option>GNOT</option><option>BUBBLE</option></select></label><label>Amount in base units<input name="amount" inputMode="numeric" defaultValue="20000000" required /></label></div>
-      <label>Solana recipient<input name="recipient" placeholder="Base58 wallet address" required /></label>
-      <button className="btn" disabled={busy}>Check bridge route</button>
-    </form>
-    {error && <p role="status" className="warning">{error}</p>}
-    {result && <div className="status-card"><strong>{result.executable ? "Route available" : "Bridge sending unavailable"}</strong><p>{result.reason}</p><p>Fee {result.fee} base units</p></div>}
-  </section>;
-}
+export { BridgePanel } from "./bridge-panel";
 
 export function DiscoverPanel() {
   const response = useData<{ projects: ProjectView[] }>("/v1/projects");

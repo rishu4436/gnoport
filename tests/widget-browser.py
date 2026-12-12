@@ -46,10 +46,19 @@ def run(driver, session):
       GetAccount:async()=>({data:{address:"g1ffzxha57dh0qgv9ma5v393ur0zexfvp6lsjpae"}}),
       DoContract:async tx=>{window.calls=tx;return {data:{hash:"ab".repeat(32)}}}
     }''')
+    ctx.route("**/bridge/parameters/GNOT",lambda route: route.fulfill(json={"asset":"GNOT","decimals":6,"fee":"5000000","minimum":"10000000","maximum":"25000000000"}))
     page = ctx.new_page()
     page.goto(SITE)
     assert page.get_by_label("Amount in GNOT").input_value()=="0.1"
     page.screenshot(path=str(OUT/"home.png"))
+    page.get_by_label("Amount in GNOT").fill("0.25")
+    page.locator(".widget-switch").get_by_text("Bridge").click()
+    page.get_by_text("25 GNOT",exact=True).wait_for()
+    page.get_by_label("Bridge amount").fill("9")
+    page.get_by_text("Enter an amount within the transfer limits.").wait_for()
+    assert not page.get_by_text("Review in wallet").count()
+    page.locator(".widget-switch").get_by_text("Swap").click()
+    assert page.get_by_label("Amount in GNOT").input_value()=="0.25"
     page.goto(SITE+"/build/widgets")
     page.get_by_text("Review purchase").wait_for()
     page.get_by_label("Use #85edc3").click()
@@ -175,6 +184,7 @@ def run(driver, session):
     page.locator(".upload.banner input").set_input_files("apps/web/public/portal.webp")
     page.locator(".upload.logo img").wait_for()
     page.locator(".upload.banner img").wait_for()
+    page.get_by_label("Show mainnet bridge estimates").check()
     page.get_by_label("Use #ffb999").click()
     page.get_by_text("Floating button",exact=True).first.click()
     page.get_by_label("Button style").select_option("icon")
@@ -184,6 +194,9 @@ def run(driver, session):
     page.goto(PARTNER)
     wait_for_embed(page)
     page.frames[-1].locator(".widget-banner").wait_for()
+    page.frames[-1].locator(".widget-switch").get_by_text("Bridge").click()
+    page.frames[-1].get_by_text("25 GNOT",exact=True).wait_for()
+    page.frames[-1].locator(".widget-switch").get_by_text("Swap").click()
     page.evaluate("""() => {
         const x=document.createElement("velport-widget")
         x.setAttribute("widget-id",document.querySelector("velport-widget").getAttribute("widget-id"))

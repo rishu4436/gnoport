@@ -14,7 +14,11 @@ For the standalone Node service use the apps/embed-demo directory, set HOST to 0
 
 ## Set up
 
-Register a project with Adena on Onyx. Choose a pair with existing GnoSwap liquidity. Enter both full token keys and the pool’s fee tier. The common 3000 tier represents 0.3%. For native GNOT, choose `gno.land/r/gnoland/wugnot.wugnot` as input and enable wrapping. The widget swaps one exact input amount against a single pool. Each widget has a fixed destination token. Quotes depend on current liquidity and a synchronized Onyx node.
+Register a project with Adena on Onyx. Choose a pair with existing GnoSwap liquidity. Enter both full token keys. Select a fixed pool fee tier or Auto under Pool & slippage. The common 3000 tier represents 0.3%. For native GNOT, choose `gno.land/r/gnoland/wugnot.wugnot` as input and enable wrapping. Each widget has a fixed destination token. Quotes depend on current liquidity and a synchronized Onyx node.
+
+Auto routing compares exact-input GnoSwap simulations across 0.01%, 0.05%, 0.3% and 1% pools. For GNS ↔ VPTS it also checks a two-pool path through wrapped GNOT at 0.3% per pool. The highest full-fill output wins before network gas, with direct routes preferred on ties. The selected path and minimum received stay bound to the quote for review. An embedding page cannot change them. Existing fixed-pool widgets keep their original tier.
+
+Enable **Show mainnet bridge estimates** to add a Bridge tab. It reads GNOT or BUBBLE fees and limits for Gno.land mainnet → Solana. The official bridge opens separately. The widget never asks for a bridge signature and cannot combine a mainnet transfer with an Onyx swap.
 
 Add one HTTPS origin per line, including non-default ports. For example use `https://shop.example.org`. Subdomains are separate origins. Paths, trailing slashes and wildcards are rejected. An empty list enables hosted checkout only. The VPTS example allows the VELPORT site by default. Create your own widget to embed it elsewhere.
 

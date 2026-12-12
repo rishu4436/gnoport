@@ -35,7 +35,7 @@ export function outputPerToken(amountIn: string, amountOut: string): string {
 }
 
 export function candleFromRow(row: IndexedTx, tokenIn: string, tokenOut: string): TradeCandle | null {
-  const call = row.messages?.map((message) => message.value).find((value) => value?.func === "ExactInSingleSwapRoute" && value.args?.[0] === tokenIn && value.args?.[1] === tokenOut);
+  const call = row.messages?.map((message) => message.value).find((value) => (value?.func === "ExactInSingleSwapRoute" || value?.func === "ExactInSwapRoute") && value.args?.[0] === tokenIn && value.args?.[1] === tokenOut);
   if (!call || !row.hash || !row.block_height || row.response?.error) return null;
   const amounts = parseSwapAmounts(row.response?.data ?? "");
   if (!amounts) return null;
@@ -117,8 +117,8 @@ export async function loadTradeCandles(input: {
     available: candles.length > 0,
     partial,
     reason: candles.length > 0
-      ? "Candles are output base units per 1,000,000 input base units, taken from indexed ExactInSingleSwapRoute results. This is not a fiat price."
-      : "The indexer window contained no ExactInSingleSwapRoute result for this pair.",
+      ? "Candles are output base units per 1,000,000 input base units, taken from indexed GnoSwap exact-input results. This is not a fiat price."
+      : "The indexer window contained no exact-input swap result for this pair.",
     source,
   };
 }

@@ -24,7 +24,11 @@ function image(value: unknown, limit: number) {
 
 export function widgetBrand(body: object) {
   const data = body as Record<string, unknown>;
-  const changes: Partial<Pick<WidgetConfig, "primaryColor" | "logo" | "banner" | "launcher" | "placement">> = {};
+  const changes: Partial<Pick<WidgetConfig, "primaryColor" | "logo" | "banner" | "launcher" | "placement" | "showBridge">> = {};
+  if (data.showBridge !== undefined) {
+    if (typeof data.showBridge !== "boolean") throw new Error("Choose whether to show bridge estimates.");
+    changes.showBridge = data.showBridge;
+  }
   if (data.primaryColor !== undefined) {
     if (typeof data.primaryColor !== "string" || !/^#[a-f0-9]{6}$/i.test(data.primaryColor))
       throw new Error("Choose a six-digit hex color.");

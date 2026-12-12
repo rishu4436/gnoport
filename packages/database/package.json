@@ -5,6 +5,7 @@
   "type": "module",
   "exports": { ".": "./src/index.ts" },
   "dependencies": {
+    "@velport/transaction-engine": "0.1.0",
     "drizzle-orm": "0.45.4",
     "pg": "^8.16.3"
   },

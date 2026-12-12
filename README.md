@@ -13,9 +13,9 @@ VELPORT is an independent product. It is not operated, endorsed, or partnered wi
 ## Current capability
 
 - Onyx packages, the registered VPTS token, a GnoSwap vpts/wugnot pool, and a liquidity position. Hashes are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-- Live single-hop GnoSwap quotes. Mainnet sending stays off.
+- [Landing swap widget](https://velport-production.up.railway.app/) with automatic Onyx routing. It compares four direct GnoSwap pool tiers and checks GNS ↔ wrapped GNOT ↔ VPTS for those endpoints. Widget Studio also supports a fixed pool. Mainnet sending stays off.
 - A purchase is counted only when the chain transaction matches the calls saved with the intent. A successful unrelated hash is not confirmation.
-- Bridge parameter reads stay on mainnet. Onyx has no lock realm. No bridge transfer has been sent.
+- Optional read-only Gno.land mainnet → Solana estimates for GNOT and BUBBLE. The bridge tab checks current fees and limits from the lock realms and links to the official bridge. Onyx has no verified lock.
 - The embed demo takes `VELPORT_WEB_ORIGIN`, `VELPORT_WIDGET_ID` and an optional `VELPORT_MODE` from the environment.
 - Local key scripts read `VELPORT_KEY_PASSPHRASE`. They do not contain a password.
 

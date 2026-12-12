@@ -10,7 +10,8 @@ export default function DocsPage() {
       <section className="panel form-panel"><h2>Set up your project</h2>
         <ol className="docs-steps">
           <li>Choose a placement in <Link className="text-link" href="/build/widgets">Widget Studio</Link>. Add your token logo, banner and accent color. Use Test to preview a quote before signing in.</li>
-          <li>Connect Adena and register your project. Paste your GRC20 key including its symbol, select the pool fee tier and set the slippage limit. Enable wrapping for native GNOT.</li>
+          <li>Connect Adena and register your project. Paste your GRC20 key including its symbol, choose a fixed fee tier or Auto for the highest quoted output, then set a slippage limit. Enable wrapping for native GNOT.</li>
+          <li>Optionally enable mainnet bridge estimates for GNOT and BUBBLE. Buyers can check transfer limits and open the official bridge separately.</li>
           <li>Add each exact website origin, such as <code>https://shop.example.com</code>. Omit paths and trailing slashes. Save the widget.</li>
           <li>Copy your snippet into the page body or share the hosted buy link. Test a small purchase on Onyx.</li>
         </ol>

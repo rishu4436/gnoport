@@ -15,12 +15,14 @@ import {
   Clock3,
   LoaderCircle,
   RefreshCw,
+  Route,
   SlidersHorizontal,
   X,
 } from "lucide-react";
 import { brandStyle, Coin } from "./branding";
 import { Mark } from "./mark";
 import { BuyerConnect, useBuyer } from "./buyer-connect";
+import { BridgePanel } from "./bridge-panel";
 import { api, post } from "./client";
 
 export const TOKENS = {
@@ -39,6 +41,8 @@ export interface WidgetView {
   outputDecimals?: number;
   slippageBps: number;
   fee: number;
+  autoRoute?: boolean;
+  showBridge?: boolean;
   wrapNative: boolean;
   primaryColor?: string;
   origins: string[];
@@ -50,6 +54,10 @@ export interface WidgetView {
 }
 
 export interface QuoteTerms {
+  routing?: {
+    checked: number;
+    routes: { route: string; fee: number; expectedOutput: string }[];
+  };
   expectedOutput: string;
   expiresAt: number;
   slippageBps: number;
@@ -133,9 +141,21 @@ function useQuote(emit?: Emit) {
   return { quote, busy, error, seconds, reset, load };
 }
 
+function routeLabel(route: string) {
+  const pools = route.split("*POOL*").map(pool => pool.split(":"));
+  const symbols = [pools[0]![0]!, ...pools.map(pool => pool[1]!)].map(tokenName);
+  const tiers = pools.map(pool => Number(pool[2]) / 10000 + "%");
+  return { path: symbols.join(" → "), fees: tiers.join(" + ") };
+}
+
 export function Fees({ terms, outputToken }: { terms: QuoteTerms; outputToken: string }) {
+  const selected = terms.routing?.routes[0];
   return (
     <>
+      {selected && <>
+        <div><dt>GnoSwap path</dt><dd>{routeLabel(selected.route).path}</dd></div>
+        <div><dt>Pool fees · included</dt><dd>{routeLabel(selected.route).fees}</dd></div>
+      </>}
       <div>
         <dt>Est. price impact</dt>
         <dd className={(terms.priceImpactBps ?? 0) >= 500 ? "warning" : ""}>
@@ -450,11 +470,12 @@ export function PurchaseForm({
   trade?: TradeOptions;
   wide?: boolean;
 }) {
-  const { inputToken, outputToken, wrapNative, slippageBps, fee } = widget;
+  const { inputToken, outputToken, wrapNative, slippageBps, fee, autoRoute } = widget;
   const decimals = precision(inputToken, widget.inputDecimals);
   const [amount, setAmount] = useState(() =>
     fixedAmount ? formatBaseUnits(fixedAmount, decimals ?? 0) : wrapNative ? "0.1" : "1",
   );
+  const [bridge, setBridge] = useState(false);
   const [settings, setSettings] = useState(false);
   const [details, setDetails] = useState(wide);
   const { quote, load, reset, busy, seconds, error } = useQuote(emit);
@@ -468,7 +489,9 @@ export function PurchaseForm({
   const unavailable = Boolean(widget.paused || (embedded && (!parentOrigin || !widget.origins.includes(parentOrigin))));
   const validPair = Boolean(inputToken && outputToken && inputToken !== outputToken);
   const knownOutput = Object.values(TOKENS).some((key) => key === outputToken);
-  const canQuote = validPair && !unavailable;
+  const showTabs = widget.showBridge && !unavailable && !activeReview;
+  const showBridge = showTabs && bridge;
+  const canQuote = validPair && !unavailable && !showBridge;
   let units = "",
     invalid = "";
   if (amount) {
@@ -495,7 +518,7 @@ export function PurchaseForm({
         : post(
             draft ? "/v1/widgets/preview" : "/v1/purchase/quote",
             trade || draft
-              ? { tokenIn: inputToken, tokenOut: outputToken, amountIn: units, wrapNative, slippageBps, fee }
+              ? { tokenIn: inputToken, tokenOut: outputToken, amountIn: units, wrapNative, slippageBps, fee, autoRoute }
               : { widgetId: widget.id, linkCode, amountIn: units },
           ),
     );
@@ -518,6 +541,7 @@ export function PurchaseForm({
     wrapNative,
     slippageBps,
     fee,
+    autoRoute,
     parentOrigin,
   ]);
   const output = quote
@@ -525,6 +549,8 @@ export function PurchaseForm({
     : "—";
   const live = Boolean(quote && seconds);
   const quoteRate = quote && rate(quote);
+  const routing = quote?.routing;
+  const selected = routing?.routes[0];
   const last = progress?.status === "confirmed" || progress?.status === "failed";
   const reviewLabel = trade ? "Review in wallet" : "Review purchase";
   const choices = trade && !activeReview;
@@ -539,14 +565,21 @@ export function PurchaseForm({
         : !validPair
           ? "Select two different tokens."
           : invalid || (excess ? "This amount exceeds your wallet balance." : "") || error;
+  const tabs = showTabs ? (
+    <div className="widget-switch" role="group" aria-label="Transaction type">
+      <button type="button" aria-pressed={!bridge} onClick={() => setBridge(false)}>Swap</button>
+      <button type="button" aria-pressed={bridge} onClick={() => setBridge(true)}>Bridge</button>
+    </div>
+  ) : null;
+  if (showBridge) return <BridgePanel tabs={tabs} />;
   return (
     <section className={"swap-card purchase-card" + (wide ? " spacious" : "")} style={brandStyle(widget)}>
       {widget.banner && !wide && <img className="widget-banner" alt="" src={widget.banner} />}
       <div className="swap-head">
-        <h2>{trade ? "Swap" : "Buy " + symbol}</h2>
+        {tabs ?? <h2>{trade ? "Swap" : "Buy " + symbol}</h2>}
         <div className="swap-tools">
           {embedded && !unavailable && !activeReview && <BuyerConnect embed />}
-          {!embedded && !wide && (
+          {!tabs && !embedded && !wide && (
             <span className="network-badge">
               <i /> Onyx testnet
             </span>
@@ -748,6 +781,12 @@ export function PurchaseForm({
             {wrapNative && balance && units === balance && <p className="warning">Keep some GNOT for network costs.</p>}
           </div>
           <div className="swap-terms">
+            {autoRoute && (
+              <button className="route-line" aria-expanded={details} onClick={() => setDetails(!details)}>
+                <span><Route size={15} /> {selected ? routeLabel(selected.route).path : "Auto route"}</span>
+                <span>{selected && routing ? routing.checked + " paths checked" : "GnoSwap"} <ChevronRight size={13} /></span>
+              </button>
+            )}
             <button className="quote-summary" aria-expanded={details} onClick={() => setDetails(!details)}>
               <span>
                 {quoteRate
@@ -786,12 +825,19 @@ export function PurchaseForm({
                 </dl>
                 <details className="route">
                   <summary>
-                    GnoSwap · {fee / 10000}% pool <ChevronRight size={14} />
+                    {autoRoute ? "Compare routes" : "GnoSwap · " + fee / 10000 + "% pool"} <ChevronRight size={14} />
                   </summary>
-                  <p>
-                    {wrapNative ? "GNOT → " : ""}
-                    {tokenName(inputToken)} → {symbol}
-                  </p>
+                  {autoRoute && routing && quote ? (
+                    <>
+                      <p>{routing.routes.length} of {routing.checked} paths can fill this amount. Ranked by output before network costs.</p>
+                      {routing.routes.map((candidate, index) => (
+                        <p key={candidate.route} className="route-choice">
+                          <span>{index === 0 && <b>Selected · </b>}{routeLabel(candidate.route).path} · {routeLabel(candidate.route).fees}</span>
+                          <strong>{tokenAmount(candidate.expectedOutput, outputToken, quote.outputDecimals)} {symbol}</strong>
+                        </p>
+                      ))}
+                    </>
+                  ) : <p>{wrapNative && "GNOT → "}{tokenName(inputToken)} → {symbol}</p>}
                   <p className="break">{outputToken}</p>
                 </details>
               </div>
@@ -865,7 +911,7 @@ export function PurchaseForm({
       )}
       <div className="powered">
         <span>
-          <Mark size={15} /> {embedded ? "VELPORT · Onyx testnet" : "Powered by VELPORT"}
+          <Mark size={15} /> {embedded || tabs ? "VELPORT · Onyx testnet" : "Powered by VELPORT"}
         </span>
         {hosted ? (
           <a target="_blank" rel="noreferrer" href={hosted}>
@@ -879,7 +925,7 @@ export function PurchaseForm({
   );
 }
 
-export function TradeForm({ onPair }: { onPair?: (input: string, output: string) => void }) {
+export function TradeForm({ onPair, compact = false }: { compact?: boolean; onPair?: (input: string, output: string) => void }) {
   const [tokenIn, setInput] = useState<string>(TOKENS.wugnot);
   const [tokenOut, setOutput] = useState<string>(TOKENS.VPTS);
   const [wrap, setWrap] = useState(true);
@@ -891,7 +937,7 @@ export function TradeForm({ onPair }: { onPair?: (input: string, output: string)
   }
   return (
     <PurchaseForm
-      wide
+      wide={!compact}
       widget={{
         id: "trade",
         name: "Swap",
@@ -900,6 +946,8 @@ export function TradeForm({ onPair }: { onPair?: (input: string, output: string)
         outputToken: tokenOut,
         wrapNative: wrap && tokenIn === TOKENS.wugnot,
         fee: 3000,
+        autoRoute: true,
+        showBridge: compact,
         slippageBps: slippage,
         origins: [],
       }}

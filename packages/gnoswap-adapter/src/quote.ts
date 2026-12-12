@@ -1,8 +1,8 @@
 import { EXECUTION_FEE_BPS, GNOSWAP, getNetwork } from "@velport/config";
-import { gnoEval, parseQevalStrings, qevalFailed } from "@velport/gno-client";
+import { OnyxUnavailable, gnoEval, parseQevalStrings, qevalFailed } from "@velport/gno-client";
 import type { SwapQuote } from "@velport/transaction-engine";
 import { applyBps, minimumReceived, parseBaseUnits } from "@velport/validation";
-import { canonicalPoolPath, multiHopRoute, singleHopRoute, sqrtLimitForDirection, type Hop } from "./routes.js";
+import { canonicalPoolPath, multiHopRoute, singleHopRoute, sqrtLimitForDirection, verifiedTwoHop, type Hop } from "./routes.js";
 
 export interface QuoteRequest {
   readonly chainId: string;
@@ -10,6 +10,7 @@ export interface QuoteRequest {
   readonly tokenOut: string;
   readonly amountIn: string;
   readonly fee: number;
+  readonly autoRoute?: boolean;
   readonly slippageBps: number;
   readonly nowMs?: number;
 }
@@ -63,7 +64,7 @@ export function interpretRouterDrySwap(data: string): { amountIn: string; amount
   const values = parseQevalStrings(data);
   const amountIn = values[0];
   const amountOut = values[1];
-  if (!amountIn || !amountOut || amountOut === "0" || amountOut.startsWith("-")) {
+  if (!amountIn || !amountOut || !/^[1-9]\d*$/.test(amountOut)) {
     return { error: "Router simulation did not return a positive output." };
   }
   return { amountIn, amountOut };
@@ -96,8 +97,8 @@ export function poolImpactBps(sqrtPrice: string, zeroForOne: boolean, amountIn: 
   return Number(((expected - actual)*10_000n + expected/2n) / expected);
 }
 
-export async function quoteExactInSingle(
-  request: QuoteRequest,
+async function quotePath(
+  request: QuoteRequest & { hops?: readonly Hop[] },
   fetchImpl: typeof fetch = fetch,
 ): Promise<SwapQuote> {
   const now = request.nowMs ?? Date.now();
@@ -127,8 +128,14 @@ export async function quoteExactInSingle(
     return { ...base, reason: `${network.name} has no verified GnoSwap quote path.` };
   }
   let expression: string;
+  let route: string;
+  const hops = request.hops;
   try {
-    expression = drySwapRouteExpression(request.tokenIn, request.tokenOut, request.fee, request.amountIn);
+    if (hops && (hops[0]?.tokenIn !== request.tokenIn || hops.at(-1)?.tokenOut !== request.tokenOut)) {
+      return { ...base, reason: "The route does not connect the requested tokens." };
+    }
+    route = hops ? multiHopRoute(hops) : singleHopRoute(request.tokenIn, request.tokenOut, request.fee);
+    expression = drySwapRouteExpressionFor(request.tokenIn, request.tokenOut, request.amountIn, route);
   } catch (error) {
     return { ...base, reason: error instanceof Error ? error.message : "Invalid quote request." };
   }
@@ -141,32 +148,43 @@ export async function quoteExactInSingle(
   if (interpreted.amountIn !== request.amountIn) return { ...base, reason: "This pool cannot fill the full amount. Try a smaller amount." };
   const platformFee = applyBps(interpreted.amountOut, EXECUTION_FEE_BPS);
   const minimum = minimumReceived(platformFee.net, request.slippageBps);
+  if (request.tokenIn === request.tokenOut) {
+    return { ...base, expectedOutput: platformFee.net, minimumOutput: minimum, reason: "A purchase cannot start and end on the same token." };
+  }
+  const verified = verifiedTwoHop(request.tokenIn, request.tokenOut);
+  if (hops && (request.chainId !== "onyx-1" || !verified || multiHopRoute(verified) !== route)) {
+    return { ...base, expectedOutput: platformFee.net, minimumOutput: minimum, reason: "This path is read-only." };
+  }
   let observedRouterFee: string | undefined;
   let priceImpactBps: number | null = null;
-  try {
-    const pool = canonicalPoolPath(request.tokenIn, request.tokenOut, request.fee);
-    const [poolEval, spot] = await Promise.all([
-      gnoEval(network.rpc[0]!, drySwapExpression(request.tokenIn, request.tokenOut, request.fee, request.amountIn), fetchImpl),
-      gnoEval(network.rpc[0]!, GNOSWAP.poolPackage + ".GetSlot0SqrtPriceX96(" + quoteLiteral(pool.poolPath) + ")", fetchImpl).catch(() => null),
-    ]);
-    if (poolEval.ok) {
-      const poolResult = interpretDrySwap(poolEval.data, pool.zeroForOne);
-      if (!("error" in poolResult)) {
-        const gross = BigInt(poolResult.grossOut);
-        const net = BigInt(interpreted.amountOut);
-        if (gross >= net) observedRouterFee = (gross - net).toString();
-        if (spot?.ok && !qevalFailed(spot.data)) {
-          priceImpactBps = poolImpactBps(parseQevalStrings(spot.data)[0] ?? "", pool.zeroForOne, request.amountIn, poolResult.grossOut, request.fee);
+  if (!hops) {
+    try {
+      const pool = canonicalPoolPath(request.tokenIn, request.tokenOut, request.fee);
+      const [poolEval, spot] = await Promise.all([
+        gnoEval(network.rpc[0]!, drySwapExpression(request.tokenIn, request.tokenOut, request.fee, request.amountIn), fetchImpl),
+        gnoEval(network.rpc[0]!, GNOSWAP.poolPackage + ".GetSlot0SqrtPriceX96(" + quoteLiteral(pool.poolPath) + ")", fetchImpl).catch(() => null),
+      ]);
+      if (poolEval.ok) {
+        const poolResult = interpretDrySwap(poolEval.data, pool.zeroForOne);
+        if (!("error" in poolResult)) {
+          const gross = BigInt(poolResult.grossOut);
+          const net = BigInt(interpreted.amountOut);
+          if (gross >= net) observedRouterFee = (gross - net).toString();
+          if (spot?.ok && !qevalFailed(spot.data)) {
+            priceImpactBps = poolImpactBps(parseQevalStrings(spot.data)[0] ?? "", pool.zeroForOne, request.amountIn, poolResult.grossOut, request.fee);
+          }
         }
       }
+    } catch {
+      // The router result remains valid when the optional pool comparison is unavailable.
     }
-  } catch {
-    // The router result remains valid when the optional pool comparison is unavailable.
   }
   return {
     ...base,
     expectedOutput: platformFee.net,
     minimumOutput: minimum,
+    // Only the end-to-end output is known. Do not invent amounts for intermediate hops.
+    routing: { checked: 1, routes: [{ route, fee: hops?.[0]?.fee ?? request.fee, expectedOutput: platformFee.net }] },
     routeSteps: [
       {
         chainId: request.chainId,
@@ -185,72 +203,51 @@ export async function quoteExactInSingle(
     blockHeight: evaluated.height,
     executable: network.capabilities.gnoswapExecution && network.featureFlags.executionEnabled && BigInt(minimum) > 0n,
     reason: network.capabilities.gnoswapExecution
-      ? "Executable amount comes from router DrySwapRoute. Pool DrySwap is only used to show the fee difference."
+      ? "Output comes from GnoSwap router DrySwapRoute."
       : "Quote is read-only on this network.",
   };
 }
 
-export async function quoteExactInRoute(
-  request: QuoteRequest & { hops: readonly Hop[] },
-  fetchImpl: typeof fetch = fetch,
-): Promise<SwapQuote> {
-  const now = request.nowMs ?? Date.now();
-  const network = getNetwork(request.chainId);
-  const base = {
-    quoteId: `q_${now.toString(36)}_${request.amountIn}`,
-    chainId: request.chainId,
-    inputToken: request.tokenIn,
-    outputToken: request.tokenOut,
-    inputAmount: request.amountIn,
-    expectedOutput: "0",
-    minimumOutput: "0",
-    routeSteps: [] as SwapQuote["routeSteps"],
-    estimatedFees: [] as SwapQuote["estimatedFees"],
-    priceImpactBps: null,
-    quotedAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 60_000).toISOString(),
-    blockHeight: null,
-    executable: false,
-    source: `${GNOSWAP.routerPackage}.DrySwapRoute`,
-    reason: "",
-  };
-  if (!network || network.rpc.length === 0) return { ...base, reason: "Unknown network." };
-  let route = "";
-  try {
-    route = multiHopRoute(request.hops);
-  } catch (error) {
-    return { ...base, reason: error instanceof Error ? error.message : "Invalid route." };
+export function quoteExactInSingle(request: QuoteRequest, fetchImpl: typeof fetch = fetch) {
+  return quotePath({ ...request, hops: undefined }, fetchImpl);
+}
+
+export function quoteExactInRoute(request: QuoteRequest & { hops: readonly Hop[] }, fetchImpl: typeof fetch = fetch) {
+  return quotePath(request, fetchImpl);
+}
+
+/** Rank whole-amount Onyx simulations by net token output, before network gas. */
+export async function quoteBestOnyx(request: QuoteRequest, fetchImpl: typeof fetch = fetch): Promise<SwapQuote> {
+  if (request.chainId !== "onyx-1") throw new Error("Automatic routing is available on Onyx only.");
+  if (request.tokenIn === request.tokenOut) throw new Error("Select two different tokens.");
+  if (parseBaseUnits(request.amountIn) < 1n) throw new Error("Enter a positive amount.");
+  if (!Number.isInteger(request.slippageBps) || request.slippageBps < 0 || request.slippageBps > 1000) {
+    throw new Error("Slippage must be between 0 and 1000 basis points.");
   }
-  const first = request.hops[0];
-  const last = request.hops[request.hops.length - 1];
-  if (!first || !last || first.tokenIn !== request.tokenIn || last.tokenOut !== request.tokenOut) {
-    return { ...base, reason: "The route does not connect the requested tokens." };
+  const start = Date.now();
+  const shared = { ...request, nowMs: request.nowMs ?? start };
+  const candidates = GNOSWAP.feeTiers.map(fee => quoteExactInSingle({ ...shared, fee }, fetchImpl));
+  const hops = verifiedTwoHop(request.tokenIn, request.tokenOut);
+  if (hops) candidates.push(quoteExactInRoute({ ...shared, hops }, fetchImpl));
+  const results = await Promise.allSettled(candidates);
+  const now = shared.nowMs + (Date.now() - start);
+  // Stable sort gives direct paths priority when token amounts are equal.
+  const valid = results.flatMap(result => result.status === "fulfilled" && result.value.executable &&
+    Date.parse(result.value.expiresAt) > now ? [result.value] : [])
+    .sort((a, b) => {
+      const x = BigInt(a.expectedOutput);
+      const y = BigInt(b.expectedOutput);
+      return x > y ? -1 : x < y ? 1 : 0;
+    });
+  const best = valid[0];
+  if (!best) {
+    if (results.some(result => result.status === "rejected" && result.reason instanceof OnyxUnavailable)) throw new OnyxUnavailable();
+    const fallback = results.find(result => result.status === "fulfilled");
+    if (!fallback) throw new Error("Could not reach the GnoSwap router.");
+    return { ...fallback.value, executable: false, reason: "No available GnoSwap route could fill this amount. Try a different amount or pair." };
   }
-  const evaluated = await gnoEval(network.rpc[0]!, drySwapRouteExpressionFor(request.tokenIn, request.tokenOut, request.amountIn, route), fetchImpl);
-  if (!evaluated.ok) return { ...base, reason: evaluated.log || "Router simulation did not return data." };
-  const interpreted = interpretRouterDrySwap(evaluated.data);
-  if ("error" in interpreted) return { ...base, reason: interpreted.error };
-  if (interpreted.amountIn !== request.amountIn) return { ...base, reason: "This pool cannot fill the full amount. Try a smaller amount." };
-  const platformFee = applyBps(interpreted.amountOut, EXECUTION_FEE_BPS);
-  const minimum = minimumReceived(platformFee.net, request.slippageBps);
-  const sameToken = request.tokenIn === request.tokenOut;
   return {
-    ...base,
-    expectedOutput: platformFee.net,
-    minimumOutput: minimum,
-    routeSteps: request.hops.map((hop) => ({
-      chainId: request.chainId,
-      protocol: "gnoswap-router-dryswaproute",
-      inputToken: hop.tokenIn,
-      outputToken: hop.tokenOut,
-      inputAmount: request.amountIn,
-      expectedOutput: platformFee.net,
-    })),
-    estimatedFees: [{ label: "VELPORT execution fee", amount: platformFee.fee, token: request.tokenOut }],
-    blockHeight: evaluated.height,
-    executable: false,
-    reason: sameToken
-      ? "Router DrySwapRoute answered. VELPORT will not prepare a purchase that starts and ends on the same token."
-      : "Router DrySwapRoute answered for more than one hop. Multi-hop purchase stays disabled until a distinct input-to-output route is verified.",
+    ...best,
+    routing: { checked: candidates.length, routes: valid.flatMap(quote => quote.routing!.routes) },
   };
 }

@@ -3,6 +3,8 @@ export {
   EXECUTION_FEE_BPS,
   GRC20,
   GNOSWAP,
+  ONYX_DEPLOYER,
+  VPTS_TOKEN,
   VERIFICATION,
   WUGNOT,
 } from "./contracts.js";

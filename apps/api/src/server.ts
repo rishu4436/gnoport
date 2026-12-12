@@ -1,3 +1,4 @@
+import { readBridgeParameters } from "./bridge-parameters.js";
 import { widgetBrand } from "./branding.js";
 import { isIP } from "node:net";
 import { tokenDecimals } from "./token-units.js";
@@ -8,8 +9,8 @@ import { assistantReply, listTools, runReadOnlyTool } from "@velport/ai-tools";
 import { quoteBridge } from "@velport/bridge-adapter";
 import { BRIDGE, EXECUTION_FEE_BPS, GNOSWAP, WUGNOT, getNetwork, listNetworks } from "@velport/config";
 import { executionDisabled, MemoryStore, type ProductStore, type Project, type Role } from "@velport/database";
-import { onyx, readNetworkStatus } from "@velport/gno-client";
-import { assertTokenKey, quoteExactInSingle, type QuoteRequest } from "@velport/gnoswap-adapter";
+import { OnyxUnavailable, onyx, readNetworkStatus } from "@velport/gno-client";
+import { assertTokenKey, quoteBestOnyx, quoteExactInSingle, type QuoteRequest } from "@velport/gnoswap-adapter";
 import type { SwapQuote } from "@velport/transaction-engine";
 import { analyzeToken } from "@velport/risk-engine";
 import { composeSolanaToGno } from "@velport/routing-engine";
@@ -75,7 +76,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     return { current, project };
   }
   const quoteSwap = options.quoteSwap ?? ((request: QuoteRequest) =>
-    quoteExactInSingle(request, request.chainId === "onyx-1" ? onyx.read : fetch));
+    request.autoRoute ? quoteBestOnyx(request, onyx.read) : quoteExactInSingle(request, request.chainId === "onyx-1" ? onyx.read : fetch));
   const ready = options.ready ?? onyx.status;
   const hits = new Map<string, { count: number; reset: number }>();
   app.addHook("onRequest", async (request, reply) => {
@@ -272,32 +273,47 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
   });
 
   app.post("/v1/quotes/swap", async (request, reply) => {
-    const body = request.body as { chainId?: string; tokenIn?: string; tokenOut?: string; amountIn?: string; fee?: number; slippageBps?: number };
+    const body = (request.body ?? {}) as { chainId?: string; tokenIn?: string; tokenOut?: string; amountIn?: string; fee?: number; autoRoute?: boolean; slippageBps?: number };
     if (!body.chainId || !body.tokenIn || !body.tokenOut || !body.amountIn) {
       return reply.code(400).send({ error: "chainId, tokenIn, tokenOut, and amountIn are required." });
     }
-    const quote = await quoteSwap({
-      chainId: body.chainId,
-      tokenIn: body.tokenIn,
-      tokenOut: body.tokenOut,
-      amountIn: body.amountIn,
-      fee: body.fee ?? 3000,
-      slippageBps: body.slippageBps ?? 50,
-    });
-    return { quote };
+    try {
+      const quote = await quoteSwap({
+        chainId: body.chainId,
+        tokenIn: body.tokenIn,
+        tokenOut: body.tokenOut,
+        amountIn: body.amountIn,
+        fee: body.fee ?? 3000, autoRoute: body.autoRoute === true,
+        slippageBps: body.slippageBps ?? 50,
+      });
+      return { quote };
+    } catch (error) {
+      return reply.code(error instanceof OnyxUnavailable ? 503 : 400)
+        .send({ error: error instanceof Error ? error.message : "Quote unavailable." });
+    }
+  });
+
+  app.get("/v1/bridge/parameters/:asset", async (request, reply) => {
+    const { asset } = request.params as { asset: string };
+    if (asset !== "GNOT" && asset !== "BUBBLE") return reply.code(400).send({ error: "Choose GNOT or BUBBLE." });
+    try {
+      return await readBridgeParameters(asset);
+    } catch {
+      return reply.code(503).send({ error: "Could not verify mainnet bridge fees and limits. Try again shortly." });
+    }
   });
 
   app.post("/v1/quotes/bridge", async (request, reply) => {
-    const body = request.body as { sourceChainId?: string; asset?: "GNOT" | "BUBBLE"; amount?: string; recipient?: string };
-    if (!body.sourceChainId || !body.asset || !body.amount || !body.recipient) {
+    const body = (request.body ?? {}) as { sourceChainId?: string; asset?: "GNOT" | "BUBBLE"; amount?: string; recipient?: string };
+    if (!body.sourceChainId || (body.asset !== "GNOT" && body.asset !== "BUBBLE") || !body.amount || !body.recipient) {
       return reply.code(400).send({ error: "sourceChainId, asset, amount, and recipient are required." });
     }
     return { quote: quoteBridge({ sourceChainId: body.sourceChainId, asset: body.asset, amount: body.amount, recipient: body.recipient }) };
   });
 
-  app.post("/v1/quotes/cross-chain", async (request) => {
-    const body = request.body as { hasSolanaSwap?: boolean; bridgeAssetHeld?: boolean; hasGnoSwap?: boolean };
-    return { route: composeSolanaToGno({ hasSolanaSwap: Boolean(body.hasSolanaSwap), bridgeAssetHeld: Boolean(body.bridgeAssetHeld), hasGnoSwap: Boolean(body.hasGnoSwap) }) };
+  app.post("/v1/quotes/cross-chain", async () => {
+    // A request body is not proof of a wallet balance or a current executable quote.
+    return { route: composeSolanaToGno({ hasSolanaSwap: false, bridgeAssetHeld: false, hasGnoSwap: false }) };
   });
 
   app.post("/v1/tokens/preview", async (request, reply) => {
@@ -377,8 +393,8 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
 
   // Read-only Studio previews never create a bound quote or an intent.
   app.post("/v1/widgets/preview", async (request, reply) => {
-    const { tokenIn, tokenOut, amountIn, fee, slippageBps, wrapNative } = (request.body ?? {}) as {
-      tokenIn:string; tokenOut:string; amountIn:string; fee:number; slippageBps:number; wrapNative:boolean;
+    const { tokenIn, tokenOut, amountIn, fee, slippageBps, wrapNative, autoRoute } = (request.body ?? {}) as {
+      tokenIn:string; tokenOut:string; amountIn:string; fee:number; autoRoute?:boolean; slippageBps:number; wrapNative:boolean;
     };
     try {
       assertTokenKey(tokenIn);
@@ -387,11 +403,11 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       if (!Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps > 1000) throw new Error("Use 0 to 1000 basis points.");
       if (parseBaseUnits(amountIn) < 1n) throw new Error("Enter a positive amount.");
       const [inputDecimals, outputDecimals] = await Promise.all([tokenDecimals(tokenIn),tokenDecimals(tokenOut)]);
-      const quote = await quoteSwap({chainId:"onyx-1",tokenIn,tokenOut,amountIn,fee,slippageBps});
+      const quote = await quoteSwap({chainId:"onyx-1",tokenIn,tokenOut,amountIn,fee,slippageBps,autoRoute:autoRoute === true});
       if (!quote.executable) return reply.code(409).send({error:quote.reason});
       return {quote:{
         inputToken:tokenIn,outputToken:tokenOut,amountIn,inputDecimals,outputDecimals,slippageBps,wrapNative,
-        expectedOutput:quote.expectedOutput,minimumOutput:quote.minimumOutput,priceImpactBps:quote.priceImpactBps,
+        routing:quote.routing, expectedOutput:quote.expectedOutput,minimumOutput:quote.minimumOutput,priceImpactBps:quote.priceImpactBps,
         expiresAt:Date.parse(quote.expiresAt),routerFee:quote.estimatedFees.find(f=>f.label.includes("router"))?.amount,
       }};
     } catch (error) {
@@ -400,7 +416,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
   });
 
   app.post("/v1/widgets", async (request, reply) => {
-    const body = request.body as { projectId?: string; address?: string; name?: string; origins?: string[]; inputToken?: string; outputToken?: string; slippageBps?: number; primaryColor?: string; fee?: number; wrapNative?: boolean };
+    const body = request.body as { projectId?: string; address?: string; name?: string; origins?: string[]; inputToken?: string; outputToken?: string; slippageBps?: number; primaryColor?: string; autoRoute?: boolean; fee?: number; wrapNative?: boolean };
     if (!body?.projectId) return reply.code(400).send({ error: "projectId is required." });
     await projectRole(request, body.projectId, ["owner", "admin", "editor"]);
     const fee = body.fee ?? 3000;
@@ -433,7 +449,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
         slippageBps,
         origins,
         mode: "swap",
-        fee,
+        fee, autoRoute: body.autoRoute === true,
         wrapNative: Boolean(body.wrapNative),
       });
       return reply.code(201).send({ widget });
@@ -606,7 +622,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
   app.post("/v1/purchase/quote", async (request, reply) => {
     const body = (request.body ?? {}) as {
       amountIn?: string; widgetId?: string; linkCode?: string; tokenIn?: string; tokenOut?: string;
-      chainId?: string; fee?: number; slippageBps?: number; wrapNative?: boolean;
+      chainId?: string; fee?: number; autoRoute?: boolean; slippageBps?: number; wrapNative?: boolean;
     };
     const link = body.linkCode ? await store.getLink(body.linkCode) : null;
     if (body.linkCode && !link) return reply.code(404).send({ error: "Purchase link not found." });
@@ -624,6 +640,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       store, widgetId: link ? `link:${link.code}` : widget?.id ?? "trade",
       projectId: project?.id ?? null, chainId: project?.chainId ?? body.chainId ?? "onyx-1",
       tokenIn, tokenOut, fee: widget?.fee ?? body.fee ?? 3000,
+      autoRoute: widget ? widget.autoRoute === true : body.autoRoute === true,
       slippageBps: widget?.slippageBps ?? body.slippageBps ?? 50, wrapNative,
       amountIn: link?.amount ?? body.amountIn ?? "", parentOrigin: origin,
       widgetVersion: widget?.version, inputDecimals: widget?.inputDecimals, outputDecimals: widget?.outputDecimals,

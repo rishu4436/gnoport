@@ -15,6 +15,9 @@ export const VERIFICATION: VerifiedRef = {
   evidence: "Live RPC status, gnoweb help pages, and vm/qeval calls recorded in docs/RESEARCH.md.",
 };
 
+export const ONYX_DEPLOYER = "g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54";
+export const VPTS_TOKEN = `gno.land/r/${ONYX_DEPLOYER}/vpts.VPTS`;
+
 export const GNOSWAP = {
   routerPackage: "gno.land/r/gnoswap/router",
   routerImplementation: "gno.land/r/gnoswap/router/v2",

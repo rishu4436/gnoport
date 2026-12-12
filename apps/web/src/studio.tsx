@@ -22,9 +22,9 @@ import { CopyValue, ModePicker, SavedWidget, snippet, useOrigin, type Mode } fro
 import { brandStyle, Coin } from "./branding";
 import type { ProjectView } from "./public-project";
 
-type Design = Pick<WidgetView, "primaryColor" | "logo" | "banner" | "launcher" | "placement">;
+type Design = Pick<WidgetView, "primaryColor" | "logo" | "banner" | "launcher" | "placement" | "showBridge">;
 const palette = ["#bda8ff", "#85edc3", "#94ceff", "#ffb999", "#ff9ec7", "#edfa87"];
-const defaults: Design = { primaryColor: palette[0], launcher: "pill", placement: "right", logo: "", banner: "" };
+const defaults: Design = { primaryColor: palette[0], launcher: "pill", placement: "right", showBridge: false, logo: "", banner: "" };
 const draftKey = "velport.design.v1";
 
 async function convertImage(file: File, logo: boolean) {
@@ -132,7 +132,7 @@ export function Studio({
         if (draft.token === TOKENS.GNS || draft.token === "custom") setToken(draft.token);
         if (draft.custom) setCustom(draft.custom);
         if (draft.input) setInput(draft.input);
-        if (draft.fee) setFee(draft.fee);
+        if (typeof draft.fee === "number") setFee(draft.fee);
         setWrap(draft.wrap ?? true);
         setSlippage(draft.slippage ?? 50);
       }
@@ -173,6 +173,7 @@ export function Studio({
             banner: item.banner || "",
             launcher: item.launcher || "pill",
             placement: item.placement || "right",
+            showBridge: item.showBridge === true,
           }
         : defaults,
     );
@@ -201,7 +202,8 @@ export function Studio({
       inputToken: input,
       outputToken: output,
       wrapNative: wrap && input === TOKENS.wugnot,
-      fee,
+      fee: fee || 3000,
+      autoRoute: fee === 0,
       slippageBps: slippage,
       origins: [],
     }),
@@ -223,7 +225,8 @@ export function Studio({
             inputToken: input,
             outputToken: output,
             wrapNative: input === TOKENS.wugnot && wrap,
-            fee: Number(fields.get("fee")),
+            fee: fee || 3000,
+            autoRoute: fee === 0,
             slippageBps: Number(fields.get("slippageBps")),
             origins: String(fields.get("origins") ?? "")
               .split(/\s+/)
@@ -331,6 +334,11 @@ export function Studio({
               </label>
             </div>
           </div>
+          <label className="check">
+            <input type="checkbox" checked={design.showBridge === true}
+              onChange={(e) => style({ showBridge: e.target.checked })} />
+            Show mainnet bridge estimates
+          </label>
           <div className="field-group">
             <span>Brand images</span>
             <div className="uploads">
@@ -385,8 +393,9 @@ export function Studio({
                 )}
                 <div className="grid-2">
                   <label>
-                    Pool fee
+                    Pool routing
                     <select name="fee" value={fee} onChange={(e) => setFee(Number(e.target.value))}>
+                      <option value={0}>Auto · best output</option>
                       {[100, 500, 3000, 10000].map((f) => (
                         <option key={f} value={f}>
                           {f / 10000}%

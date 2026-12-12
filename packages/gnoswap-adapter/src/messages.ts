@@ -2,7 +2,7 @@ import { GNOSWAP, WUGNOT } from "@velport/config";
 import type { SwapQuote } from "@velport/transaction-engine";
 import { assertQuoteFresh, rejectCrossNetworkConfig } from "@velport/transaction-engine";
 import { assertGnoAddress, parseBaseUnits } from "@velport/validation";
-import { assertTokenKey, packagePathFromTokenKey, singleHopRoute } from "./routes.js";
+import { assertTokenKey, multiHopRoute, packagePathFromTokenKey, singleHopRoute, verifiedTwoHop } from "./routes.js";
 
 export interface VmCall {
   readonly type: "/vm.m_call";
@@ -96,6 +96,10 @@ export function exactInSingleMessage(input: {
     throw new Error("Only a verified single-hop quote can be prepared.");
   }
   const route = singleHopRoute(input.quote.inputToken, input.quote.outputToken, input.fee);
+  const selected = input.quote.routing?.routes[0];
+  if (selected && (selected.route !== route || selected.expectedOutput !== input.quote.expectedOutput)) {
+    throw new Error("The pool must match the selected quote.");
+  }
   return {
     type: "/vm.m_call",
     value: {
@@ -124,18 +128,26 @@ export function exactInRouteMessage(input: {
   deadlineUnix: number;
   referrer: string;
   nowMs: number;
-}): never {
-  assertGnoAddress(input.caller);
-  assertQuoteFresh(input.quote, input.nowMs);
-  assertDeadline(input.deadlineUnix, input.nowMs);
-  assertReferrer(input.referrer);
-  if (input.quote.inputToken === input.quote.outputToken) {
-    throw new Error("Refusing to prepare a purchase that starts and ends on the same token.");
+}): VmCall {
+  assertPurchaseQuote({ ...input, fee: 3000 });
+  const { quote, route } = input;
+  const verified = verifiedTwoHop(quote.inputToken, quote.outputToken);
+  const selected = quote.routing?.routes[0];
+  if (quote.chainId !== "onyx-1" || !verified || multiHopRoute(verified) !== route ||
+      selected?.route !== route || selected.expectedOutput !== quote.expectedOutput || selected.fee !== 3000) {
+    throw new Error("Only a verified distinct input-to-output route matching this Onyx quote can be prepared.");
   }
-  if (!input.route.includes("*POOL*") || input.route.includes(",")) {
-    throw new Error("Only a continuous multi-hop route can use ExactInSwapRoute.");
-  }
-  throw new Error("Multi-hop purchase is disabled until a distinct input-to-output route is verified. A same-token round trip is not that route.");
+  return {
+    type: "/vm.m_call",
+    value: {
+      caller: input.caller,
+      send: "",
+      pkg_path: GNOSWAP.routerPackage,
+      func: "ExactInSwapRoute",
+      args: [quote.inputToken, quote.outputToken, quote.inputAmount, route, "100",
+        quote.minimumOutput, String(input.deadlineUnix), input.referrer],
+    },
+  };
 }
 
 export function buildPurchaseMessages(input: {

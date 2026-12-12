@@ -16,6 +16,7 @@ export interface PurchaseClient {
   caller?: string;
   fee?: number;
   route?: string;
+  autoRoute?: boolean;
 }
 
 export type QuoteSwap = (request: QuoteRequest) => Promise<SwapQuote>;
@@ -31,13 +32,13 @@ export function rejectLockedOverrides(
   if (client.amountIn && client.amountIn !== locked.amountIn) return "The host cannot change the quoted amount.";
   if (client.minimumOutput && client.minimumOutput !== locked.minimumOutput) return "The host cannot change the minimum received.";
   if (client.recipient && client.recipient !== locked.caller) return "The output account is the signing wallet.";
-  if (client.route) return "The host cannot replace the route.";
+  if (client.route || client.autoRoute !== undefined) return "The host cannot replace the route.";
   if (client.fee !== undefined) return "The host cannot change the fee tier.";
   return null;
 }
 
 function hostileQuoteField(client: PurchaseClient): string | null {
-  if (client.tokenIn || client.tokenOut || client.outputToken || client.recipient || client.minimumOutput || client.route || client.fee !== undefined) {
+  if (client.tokenIn || client.tokenOut || client.outputToken || client.recipient || client.minimumOutput || client.route || client.autoRoute !== undefined || client.fee !== undefined) {
     return "The host cannot set token, recipient, fee, or minimum fields. Those come from the saved widget.";
   }
   return null;
@@ -67,7 +68,7 @@ export async function createWidgetQuote(input: {
   }
   return createPurchaseQuote({
     store: input.store, widgetId: widget.id, projectId: project.id, chainId: project.chainId,
-    tokenIn: widget.inputToken, tokenOut: widget.outputToken, fee: widget.fee,
+    tokenIn: widget.inputToken, tokenOut: widget.outputToken, fee: widget.fee, autoRoute: widget.autoRoute,
     slippageBps: widget.slippageBps, wrapNative: widget.wrapNative, amountIn: input.amountIn,
     widgetVersion: widget.version, inputDecimals: widget.inputDecimals, outputDecimals: widget.outputDecimals,
     parentOrigin: input.parentOrigin, quoteSwap: input.quoteSwap, nowMs: input.nowMs,
@@ -92,17 +93,18 @@ export async function createPurchaseQuote(input: QuoteRequest & {
     const quoteSwap = input.quoteSwap ?? quoteExactInSingle;
     const quote = await quoteSwap({
       chainId: input.chainId, tokenIn: input.tokenIn, tokenOut: input.tokenOut,
-      amountIn: amount, fee: input.fee, slippageBps: input.slippageBps, nowMs: input.nowMs,
+      amountIn: amount, fee: input.fee, autoRoute: input.autoRoute, slippageBps: input.slippageBps, nowMs: input.nowMs,
     });
     if (!quote.executable) return { status: 409, body: { error: quote.reason, quote } };
+    const selected = quote.routing?.routes[0];
     const bound = await input.store.saveBoundQuote({
       widgetId: input.widgetId, projectId: input.projectId, chainId: input.chainId,
-      inputToken: input.tokenIn, outputToken: input.tokenOut, fee: input.fee,
+      inputToken: input.tokenIn, outputToken: input.tokenOut, fee: selected?.fee ?? input.fee,
       amountIn: amount, expectedOutput: quote.expectedOutput, minimumOutput: quote.minimumOutput,
       priceImpactBps: quote.priceImpactBps,
       routerFee: quote.estimatedFees.find((fee) => fee.label.includes("router"))?.amount,
       inputDecimals: input.inputDecimals, outputDecimals: input.outputDecimals, widgetVersion: input.widgetVersion,
-      route: singleHopRoute(input.tokenIn, input.tokenOut, input.fee),
+      route: selected?.route ?? singleHopRoute(input.tokenIn, input.tokenOut, input.fee), routing: quote.routing,
       slippageBps: input.slippageBps, expiresAt: Date.parse(quote.expiresAt),
       parentOrigin: input.parentOrigin, wrapNative: input.wrapNative, referral: input.referral,
     });
@@ -121,6 +123,7 @@ function asSwapQuote(bound: BoundQuote): SwapQuote {
     inputAmount: bound.amountIn,
     expectedOutput: bound.expectedOutput,
     minimumOutput: bound.minimumOutput,
+    routing: bound.routing,
     routeSteps: [
       {
         chainId: bound.chainId,
@@ -223,7 +226,7 @@ export async function prepareWidgetPurchase(input: {
       memo: saved.memo ?? `VELPORT ${intent.id}`,
       deadlineUnix: savedDeadline,
       networkInfo: { chainId: network.chainId, rpcUrl },
-      quote: { expectedOutput: bound.expectedOutput, expiresAt: bound.expiresAt, wrapNative: bound.wrapNative,
+      quote: { routing: bound.routing, route: bound.route, expectedOutput: bound.expectedOutput, expiresAt: bound.expiresAt, wrapNative: bound.wrapNative,
         slippageBps: bound.slippageBps, priceImpactBps: bound.priceImpactBps, routerFee: bound.routerFee, inputDecimals: bound.inputDecimals, outputDecimals: bound.outputDecimals },
       locked: { inputToken: bound.inputToken, outputToken: bound.outputToken, amountIn: bound.amountIn, minimumOutput: bound.minimumOutput, caller },
     },

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, ArrowLeftRight, Orbit } from "lucide-react";
-import { Studio } from "../src/studio";
+import { ArrowUpRight, PanelsTopLeft, Orbit } from "lucide-react";
+import { LandingWidget, Playground } from "../src/landing-widget";
 
 export default function HomePage() {
   return (
@@ -22,28 +22,21 @@ export default function HomePage() {
               <em>anywhere.</em>
             </h1>
             <p>
-              Give your community a way to buy your token on any website with an embeddable widget or a single link.
+              Find the best available GnoSwap route. Bring the same swap to your community with a widget or a single link.
             </p>
             <div className="actions">
               <Link className="btn hero-btn" href="/build/widgets">
                 Create widget <ArrowUpRight size={18} />
               </Link>
-              <Link className="btn-ghost hero-btn" href="/app/trade">
-                <ArrowLeftRight size={17} /> Try swap
-              </Link>
+              <a className="btn-ghost hero-btn" href="https://harbor-sailing-production.up.railway.app/" target="_blank" rel="noreferrer">
+                <PanelsTopLeft size={17} /> See live embed
+              </a>
             </div>
           </div>
+          <LandingWidget />
         </div>
       </section>
-      <section className="page playground" id="playground">
-        <div className="play-heading">
-          <h2>Widget playground</h2>
-          <Link className="text-link" href="/build/widgets">
-            Open studio <ArrowRight size={16} />
-          </Link>
-        </div>
-        <Studio compact />
-      </section>
+      <Playground />
     </>
   );
 }

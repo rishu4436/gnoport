@@ -18,6 +18,10 @@ export interface SwapQuote {
   readonly inputAmount: string;
   readonly expectedOutput: string;
   readonly minimumOutput: string;
+  readonly routing?: {
+    readonly checked: number;
+    readonly routes: readonly { route: string; fee: number; expectedOutput: string }[];
+  };
   readonly routeSteps: readonly QuoteStep[];
   readonly estimatedFees: readonly { label: string; amount: string; token: string }[];
   readonly priceImpactBps: number | null;

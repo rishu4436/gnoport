@@ -2,13 +2,12 @@ import { onyx } from "@velport/gno-client";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GNOSWAP, WUGNOT } from "@velport/config";
+import { GNOSWAP, ONYX_DEPLOYER, VPTS_TOKEN, WUGNOT } from "@velport/config";
 
-export const ONYX_DEPLOYER = "g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54";
+export { ONYX_DEPLOYER, VPTS_TOKEN };
 export const ONYX_CUSTOMER = "g1e7539ukyrlqs955v7e4u7wg3tj6whkwarwvdex";
 export const ONYX_RPC = "https://rpc.onyx.testnets.gno.land:443";
 export const RESERVE_UGNOT = "100000000";
-export const VPTS_TOKEN = `gno.land/r/${ONYX_DEPLOYER}/vpts.VPTS`;
 /** First block after CreatePool. Candle reads start here and page forward. */
 export const VPTS_POOL_HEIGHT = 1639153;
 /** 30 GNOT. Live DrySwapRoute on 2026-12-05 returned 128063199 GNS base units, above the 100000000 pool fee. */
@@ -61,7 +60,7 @@ export function deployManifest() {
       reason: "Buys GNS from the existing WUGNOT/GNS 3000 pool. MintGns is emission-contract only.",
     },
     pool: {
-      token0: `gno.land/r/${ONYX_DEPLOYER}/vpts.VPTS`,
+      token0: VPTS_TOKEN,
       token1: WUGNOT.tokenKey,
       fee: 3000,
       sqrtPriceX96: GNOSWAP.sqrtPriceOneX96,
