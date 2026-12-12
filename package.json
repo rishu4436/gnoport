@@ -1,44 +1,7 @@
 {
-  "name": "velport",
-  "private": true,
+  "name": "@velport/embed-demo",
   "version": "0.1.0",
-  "description": "VELPORT — Launch. Connect. Grow. Distribution infrastructure for the Gno.land economy.",
-  "license": "Apache-2.0",
+  "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=20"
-  },
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
-  "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "lint": "eslint .",
-    "build:web": "npm run build -w @velport/web",
-    "build:api": "npm run build -w @velport/api",
-    "dev:web": "npm run dev -w @velport/web",
-    "dev:api": "npm run dev -w @velport/api",
-    "dev:embed": "npm run dev -w @velport/embed-demo",
-    "dev:worker": "npm run dev -w @velport/worker",
-    "start:pilot": "node scripts/start-pilot.mjs",
-    "check:mainnet": "node scripts/check-mainnet.mjs",
-    "test:offline": "vitest run --exclude tests/live-rpc.test.ts",
-    "test:live": "vitest run tests/live-rpc.test.ts",
-    "test:browser": "python3 tests/widget-browser.py"
-  },
-  "overrides": {
-    "postcss": "8.5.34",
-    "drizzle-orm": "0.45.4"
-  },
-  "devDependencies": {
-    "@types/node": "^24.10.1",
-    "embedded-postgres": "^17.5.0-beta.15",
-    "eslint": "^9.39.1",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.48.0",
-    "vitest": "5.1.2"
-  }
+  "scripts": { "dev": "node server.mjs", "start": "node server.mjs" }
 }
