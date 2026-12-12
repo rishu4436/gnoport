@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { createReadStream, readFileSync, statSync } from "node:fs";
 
 const port = Number(process.env.PORT || 3010);
 const host = process.env.HOST || "127.0.0.1";
@@ -25,8 +25,32 @@ const files = new Map([
 for (const file of ["geist-latin-wght-normal.woff2","fraunces-latin-standard-normal.woff2","fraunces-latin-standard-italic.woff2","Fraunces-LICENSE.txt","Geist-LICENSE.txt"]) {
   files.set("/fonts/" + file, [file.endsWith(".txt") ? "text/plain" : "font/woff2", read("fonts/" + file)]);
 }
+const film = new URL("checkout.mp4", import.meta.url);
+const size = statSync(film).size;
+function serveFilm(req, res) {
+  const range = req.headers.range;
+  const match = range?.match(/^bytes=(\d+)-(\d*)$/);
+  const start = match ? Number(match[1]) : 0;
+  const end = match?.[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  if (start > end || start >= size) {
+    res.writeHead(416, { "content-range": "bytes */" + size });
+    res.end();
+    return;
+  }
+  res.writeHead(match ? 206 : 200, {
+    "content-type": "video/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=3600",
+    "content-length": end - start + 1,
+    ...(match ? { "content-range": "bytes " + start + "-" + end + "/" + size } : {}),
+  });
+  if (req.method === "HEAD") return res.end();
+  const stream = createReadStream(film, { start, end });
+  res.on("close", () => stream.destroy());
+  stream.on("error", () => res.destroy());
+  stream.pipe(res);
+}
 createServer((req, res) => {
   const path = req.url.split("?")[0];
+  if (path === "/checkout.mp4" && ["GET","HEAD"].includes(req.method)) return serveFilm(req, res);
   const file = files.get(path);
   if (!file) { res.writeHead(404); res.end("Not found"); return; }
   if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); res.end(); return; }
