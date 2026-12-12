@@ -2,9 +2,11 @@
 
 ## Application pilot
 
-Updated 2026-12-07. Trade, hosted purchases, purchase links, and the embed share live quoting and wallet review. Builder authorization uses verified wallet sessions. The project workspace includes token package preparation, pool and position preparation, Onyx registry and campaign calls, a distribution planner with immediate transfer batches, analytics, team access, and developer settings.
+Updated December 12, 2026. The [public Railway pilot](https://velport-production.up.railway.app) serves Next.js, Fastify and the reconciliation worker with a shared Postgres database. The [widget guide](SDK.md) describes inline checkout, the floating button, hosted links, website permissions and transaction events.
 
-The pilot stack is packaged for web, API, and a reconciliation worker backed by Postgres. A real Adena extension sign-in, a wallet-signed widget purchase, and public hosting are still release acceptance steps. Vesting schedules can be modeled and exported. Funded claim escrow is a separate contract deployment.
+The production build passed local cross-origin browser tests with simulated quotes, Adena and confirmation. Live Onyx status and a VPTS quote both returned HTTP 503 during the release check. A synchronized node, a genuine Adena sign-in and a purchase from a second wallet on a separate site are outstanding. Review [current blockers](BLOCKERS.md), [test results](TEST_RESULTS.md) and the [mainnet requirement](MAINNET.md).
+
+Builder authorization uses verified wallet sessions. The workspace includes token preparation, pool and position preparation, Onyx registry and campaign calls, immediate distribution batches, analytics, team access and developer settings. Vesting schedules can be modeled and exported. Funded claim escrow is a separate contract deployment.
 
 ## Onyx deployment record
 
@@ -25,7 +27,6 @@ Recorded 2026-12-05 after the Onyx reads and the original confirmation fix.
 | Confirmation | A hash is counted only when the chain result succeeds and the body matches the saved caller, calls, arguments, and amounts. The same hash cannot be counted twice. |
 | Mainnet | Execution stays off. |
 | Bridge and Jupiter | Unchanged. Onyx has no `hlgnot`. Jupiter still has no tradable route for the verified mints. No mainnet spend. |
-| Public hosting | Not deployed. The logged-in Vercel account was not given a database URL, and production refuses the memory store. |
 | Dependency audit | `npm audit` reports 0 vulnerabilities. |
 
 ## Acceptance scenario

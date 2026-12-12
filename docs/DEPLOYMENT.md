@@ -46,19 +46,13 @@ The same account still holds 10051700 ugnot, 0 wugnot, and 196211 VPTS. The swap
 
 ## Application hosts
 
-No public URL was created in this pass. Vercel CLI is logged in. Production API startup still requires `DATABASE_URL` and refuses the memory store. No paid database was created.
+The [public pilot](https://velport-production.up.railway.app) runs on Railway with Postgres. On December 12, 2026 the deployed application source was [f6b3b5f](https://github.com/rishu4436/gnoport/commit/f6b3b5f96f53d845742ac0779fbc7f81e029c514) from the velport-onyx-pilot branch. Verify the exact release commit on Railway for each rollout. The production build uses infrastructure/docker/Dockerfile and the launcher in scripts/start-pilot.mjs.
 
-The embed demo reads `VELPORT_PROJECT_ID`, `VELPORT_WIDGET_ID`, and `VELPORT_WEB_ORIGIN`. Local key scripts read `VELPORT_KEY_PASSPHRASE`.
-
-When a host is authorized:
-
-- Web: the Next app, including `/embed/widget` and `/sign`.
-- API: `DATABASE_URL` is required when `NODE_ENV=production`. `VELPORT_STORE=memory` is refused in production.
-- Worker: separate from the web process, using the same database.
-- Widget demo: a second origin that loads `/sdk/v1/velport.js`.
-- Mainnet execution stays off. `VELPORT_DISABLE_EXECUTION=1` stops new preparation.
-
-Health is `GET /v1/health`.
+- [Web and database health](https://velport-production.up.railway.app/api/v1/health) checks a database query. Chain availability is independent.
+- [Onyx node status](https://velport-production.up.railway.app/api/v1/networks/onyx-1/status) checks chain ID, sync, height and block time. A 503 blocks fresh purchases.
+- The [external embed demo](SDK.md#test-an-external-origin) uses VELPORT_WIDGET_ID, VELPORT_MODE and VELPORT_WEB_ORIGIN.
+- Mainnet execution stays disabled in this pilot. See [the mainnet release checklist](MAINNET.md) for the Gnome Tavern requirement. VELPORT_DISABLE_EXECUTION=1 stops new preparation.
+- Local key scripts read VELPORT_KEY_PASSPHRASE. Keep local keys and credentials out of the application environment.
 
 ## Onyx pilot packaging
 
@@ -66,7 +60,6 @@ The pilot stack runs the web app, Fastify API, and reconciliation worker. Set `A
 
 Build and start the stack with `docker compose -f infrastructure/docker/compose.pilot.yml up --build -d`. The web listener binds to server loopback. Put the HTTPS reverse proxy in front of it. The browser sends API requests through Next’s same-origin `/api/v1` route. Enable signed webhook delivery by setting `WEBHOOK_SECRET` in the API and worker.
 
-Check `/api/v1/health` on the public web origin before creating the first project. Complete the pilot with a genuine Adena sign-in and a separate-origin purchase signed by a second Onyx wallet. Public hosting and wallet approval require an operator.
-
+Check `/api/v1/health` on the public web origin before creating the first project. Complete the pilot with a genuine Adena sign-in and a separate-origin purchase signed by a second Onyx wallet.
 
 For Railway or another single-container host, `npm run start:pilot` runs the three application processes together and serves the web app on `PORT`. The API listens on loopback. Give the service the persistent `DATABASE_URL` and its HTTPS `APP_ORIGIN`, or use Railway’s generated service domain. Set `VELPORT_SEED_ONYX_DEMO=1` to add the existing Onyx VPTS demo to Discover and enable `/buy/vpts-onyx`.

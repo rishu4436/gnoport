@@ -1,6 +1,20 @@
 # Test results
 
-Recorded 2026-12-05.
+## December 12, 2026 · Onyx pilot
+
+| Check | Result |
+| --- | --- |
+| npm run test:offline | 42 passed, including a real temporary Postgres instance, stale node rejection, partial fill rejection, widget settings and link binding |
+| sh scripts/ci-gno.sh | 25 native tests passed with Gno v1.8.1, including two generated GRC20 variants |
+| TypeScript, lint, API and Next.js production builds | Passed |
+| npm audit | 0 reported vulnerabilities |
+| npm run test:browser | Chromium on two loopback origins, SDK controls, popup handoff, stale response rejection, wallet review, transaction events, resume, fixed amount and widths from 320 to 1280 pixels passed with simulated quote, Adena and confirmation |
+| npm test | 42 offline checks passed separately. All six live RPC checks timed out in the combined run before the last five offline checks were added. Run npm run test:live for public node checks. |
+| Railway | Public home, Widget Studio, hosted checkout, SDK and Postgres health returned 200. Signing pages disallow framing. The widget route permits framing. The Onyx status and 0.1 GNOT router simulation returned 503. |
+
+These checks leave the real Adena founder proof and wallet-signed purchase on a separate website unverified.
+
+## Historical results from December 5, 2026
 
 ## Toolchain
 
