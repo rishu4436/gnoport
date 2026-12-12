@@ -69,7 +69,7 @@ export function Activity() {
       {rows && !rows.length && (
         <p>
           No purchases submitted yet.{" "}
-          <Link className="text-link" href="/app">
+          <Link className="text-link" href="/app/swap">
             Go to swap →
           </Link>
         </p>

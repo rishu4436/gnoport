@@ -259,7 +259,7 @@ export function Rewards() {
           <h2>
             <Zap size={19} /> Tier progression
           </h2>
-          <Link className="text-link" href="/app">
+          <Link className="text-link" href="/app/swap">
             Swap on Onyx <ArrowUpRight size={15} />
           </Link>
         </div>
@@ -343,7 +343,7 @@ export function Rewards() {
             <div className="rw-empty">
               <Trophy size={28} />
               <strong>First place is open</strong>Rankings appear after the first eligible swap.
-              <Link className="text-link" href="/app">
+              <Link className="text-link" href="/app/swap">
                 Open swap →
               </Link>
             </div>

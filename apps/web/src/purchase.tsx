@@ -1,5 +1,6 @@
 "use client";
 
+import { ONYX_ASSETS, VPTS_TOKEN, WUGNOT, GNOSWAP } from "@velport/config";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatBaseUnits, parseDecimalToBaseUnits } from "@velport/validation";
@@ -26,10 +27,11 @@ import { BridgePanel } from "./bridge-panel";
 import { api, post } from "./client";
 
 export const TOKENS = {
-  wugnot: "gno.land/r/gnoland/wugnot.wugnot",
-  VPTS: "gno.land/r/g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54/vpts.VPTS",
-  GNS: "gno.land/r/gnoswap/gns.GNS",
-} as const;
+  ...Object.fromEntries(ONYX_ASSETS.filter(t => t.swap && t.key !== WUGNOT.tokenKey).map(t => [t.symbol, t.key])),
+  wugnot: WUGNOT.tokenKey,
+  VPTS: VPTS_TOKEN,
+  GNS: GNOSWAP.gnsTokenKey,
+};
 
 export interface WidgetView {
   id: string;
@@ -81,7 +83,7 @@ export function tokenName(token: string) {
 }
 
 function precision(token: string, decimals?: number) {
-  return decimals ?? (Object.values(TOKENS).some((key) => key === token) ? 6 : undefined);
+  return decimals ?? ONYX_ASSETS.find(asset => asset.key === token)?.decimals;
 }
 
 export function tokenAmount(amount: string, token: string, decimals?: number) {
@@ -941,9 +943,14 @@ export function PurchaseForm({
   );
 }
 
-export function TradeForm({ onPair, compact = false }: { compact?: boolean; onPair?: (input: string, output: string) => void }) {
-  const [tokenIn, setInput] = useState<string>(TOKENS.wugnot);
-  const [tokenOut, setOutput] = useState<string>(TOKENS.VPTS);
+export function TradeForm({ onPair, compact = false, initialInput = TOKENS.wugnot, initialOutput = TOKENS.VPTS }: {
+  compact?: boolean;
+  initialInput?: string;
+  initialOutput?: string;
+  onPair?: (input: string, output: string) => void;
+}) {
+  const [tokenIn, setInput] = useState<string>(initialInput);
+  const [tokenOut, setOutput] = useState<string>(initialOutput);
   const [wrap, setWrap] = useState(true);
   const [slippage, setSlippage] = useState(50);
   function pair(input: string, output: string) {

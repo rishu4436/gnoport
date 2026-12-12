@@ -21,8 +21,8 @@ const features = [
   {
     key: "routes", icon: Route, label: "Routing",
     heading: "Find a route", highlight: "on GnoSwap.",
-    description: "VELPORT compares four direct fee tiers and checks a path through wrapped GNOT for GNS and VPTS. Auto picks the route that returns the most tokens for your full input, before network costs.",
-    action: "Compare swap routes", href: "/app",
+    description: "VELPORT compares four direct fee tiers and checks paths through wrapped GNOT for supported pairs. Auto picks the route that returns the most tokens for your full input, before network costs.",
+    action: "Compare swap routes", href: "/app/swap",
   },
   {
     key: "bridge", icon: Layers3, label: "Bridge",

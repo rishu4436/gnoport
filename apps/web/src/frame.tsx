@@ -16,9 +16,9 @@ const siteNav = [
 ] as const;
 
 const appNav = [
-  ["/app", "Swap"],
+  ["/app", "Markets"],
+  ["/app/swap", "Swap"],
   ["/build/widgets", "Widget Studio"],
-  ["/discover", "Discover"],
   ["/app/rewards", "Rewards"],
   ["/build/overview", "Dashboard"],
   ["/docs", "Docs"],
@@ -46,7 +46,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
           </Link>
           <nav className="nav" id="main-nav" data-open={menu} aria-label="Main navigation">
             {(isSite ? siteNav : appNav).map(([href, title]) => (
-              <Link key={href} href={href} aria-current={path === href || (href === "/app" && path === "/app/trade") ? "page" : undefined}>
+              <Link key={href} href={href} aria-current={path === href || (href === "/app/swap" && path === "/app/trade") ? "page" : undefined}>
                 {title}
                 {title === "Docs" && <ArrowUpRight size={14} />}
               </Link>

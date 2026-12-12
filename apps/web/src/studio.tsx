@@ -1,5 +1,6 @@
 "use client";
 
+import { ONYX_ASSETS } from "@velport/config";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -130,7 +131,7 @@ export function Studio({
       if (draft) {
         setDesign(draft.design);
         if (!links) setMode(draft.mode);
-        if (draft.token === TOKENS.GNS || draft.token === "custom") setToken(draft.token);
+        if (ONYX_ASSETS.some(asset => asset.swap && asset.key === draft.token) || draft.token === "custom") setToken(draft.token);
         if (draft.custom) setCustom(draft.custom);
         if (draft.input) setInput(draft.input);
         if (typeof draft.fee === "number") setFee(draft.fee);
@@ -292,8 +293,9 @@ export function Studio({
                   setOpen(false);
                 }}
               >
-                <option value={TOKENS.VPTS}>VPTS · VELPORT</option>
-                <option value={TOKENS.GNS}>GNS · GnoSwap</option>
+                {ONYX_ASSETS.filter(asset => asset.swap && asset.key !== TOKENS.wugnot).map(asset =>
+                  <option key={asset.key} value={asset.key}>{asset.symbol} · {asset.name}</option>
+                )}
                 <option value="custom">Custom GRC20 token</option>
               </select>
             </label>

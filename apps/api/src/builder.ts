@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { GNOSWAP, WUGNOT, getNetwork } from "@velport/config";
+import { GNOSWAP, ONYX_ASSETS, WUGNOT, getNetwork } from "@velport/config";
 import type { Session } from "@velport/database";
 import { gnoEval, onyx } from "@velport/gno-client";
 import { createPoolMessages, mintPositionMessages, packagePathFromTokenKey } from "@velport/gnoswap-adapter";
 import { addPackageMessage, generateGrc20, type TokenDraft } from "@velport/token-generator";
 import { assertGnoAddress, isPackagePath, parseBaseUnits } from "@velport/validation";
-import { ONYX_DEPLOYER, ONYX_RPC, readOnyxAccount, VPTS_TOKEN } from "./onyx-deploy.js";
+import { ONYX_DEPLOYER, ONYX_RPC, readOnyxAccount } from "./onyx-deploy.js";
 
 export function buildToken(session: Session, draft: TokenDraft) {
   const generated = generateGrc20({
@@ -117,14 +117,14 @@ export function previewDistribution(body: Record<string, unknown>) {
 export async function readPortfolio(address: string) {
   assertGnoAddress(address);
   const bank = readOnyxAccount(address).catch(() => null);
-  const tokens = [
-    { symbol: "wugnot", path: WUGNOT.packagePath },
-    { symbol: "GNS", path: GNOSWAP.gnsPackage },
-    { symbol: "VPTS", path: VPTS_TOKEN.slice(0, -5) },
-  ];
-  const balances = await Promise.all(tokens.map(async ({ symbol, path }) => {
+  const tokens = ONYX_ASSETS.filter(asset => asset.swap).map(asset => ({
+    symbol: asset.key === WUGNOT.tokenKey ? WUGNOT.symbol : asset.symbol,
+    path: packagePathFromTokenKey(asset.key),
+    decimals: asset.decimals,
+  }));
+  const balances = await Promise.all(tokens.map(async ({ symbol, path, decimals }) => {
     const result = await gnoEval(ONYX_RPC, `${path}.BalanceOf(address(${JSON.stringify(address)}))`, onyx.read).catch(() => null);
-    return { symbol, balance: result?.ok ? /\("?([0-9]+)"? (?:u?int\d*|string)\)/.exec(result.data)?.[1] ?? null : null, decimals: 6 };
+    return { symbol, balance: result?.ok ? /\("?([0-9]+)"? (?:u?int\d*|string)\)/.exec(result.data)?.[1] ?? null : null, decimals };
   }));
   const account = await bank;
   return [{ symbol: "GNOT", balance: account?.coins.match(/(?:^|,)(\d+)ugnot(?:,|$)/)?.[1] ?? null, decimals: 6 }, ...balances];

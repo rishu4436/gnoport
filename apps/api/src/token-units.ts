@@ -1,10 +1,12 @@
-import { GNOSWAP, WUGNOT } from "@velport/config";
+import { ONYX_ASSETS } from "@velport/config";
 import { gnoEval, onyx } from "@velport/gno-client";
-import { decimalsExpression, interpretDecimals } from "@velport/gnoswap-adapter";
-import { ONYX_RPC, VPTS_TOKEN } from "./onyx-deploy.js";
+import { assertTokenKey, decimalsExpression, interpretDecimals } from "@velport/gnoswap-adapter";
+import { ONYX_RPC } from "./onyx-deploy.js";
 
 export async function tokenDecimals(key: string) {
-  if ([WUGNOT.tokenKey, GNOSWAP.gnsTokenKey, VPTS_TOKEN].some((value) => value === key)) return 6;
+  assertTokenKey(key);
+  const asset = ONYX_ASSETS.find(item => item.key === key);
+  if (asset) return asset.decimals;
   const result = await gnoEval(ONYX_RPC, decimalsExpression(key), onyx.read);
   const meta = interpretDecimals(result.data);
   if (!result.ok || !("decimals" in meta) || meta.decimals > 18) {

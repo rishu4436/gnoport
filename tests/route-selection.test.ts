@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GNOSWAP, VPTS_TOKEN, WUGNOT } from "@velport/config";
+import { GNOSWAP, ONYX_ASSETS, VPTS_TOKEN, WUGNOT } from "@velport/config";
 import { MemoryStore } from "@velport/database";
 import { OnyxUnavailable } from "@velport/gno-client";
 import { exactInRouteMessage, quoteBestOnyx, quoteExactInSingle } from "@velport/gnoswap-adapter";
@@ -45,6 +45,16 @@ describe("GnoSwap route selection", () => {
     const nowMs = Date.now();
     expect(() => exactInRouteMessage({ quote: q, caller, route: route.replace(":3000", ":500"),
       nowMs, deadlineUnix: Math.floor(nowMs / 1000) + 300, referrer: "" })).toThrow(/verified/);
+  });
+
+  it("only tries the known wugnot path for reviewed Onyx quote tokens", async () => {
+    const astro = ONYX_ASSETS.find(t => t.symbol === "ASTRO")!.key;
+    const usd = ONYX_ASSETS.find(t => t.symbol === "tUSD")!.key;
+    const q = await quoteBestOnyx({ ...request, tokenIn: astro, tokenOut: usd }, router({ multi: "33000" }));
+    expect(q.routing?.checked).toBe(5);
+    expect(q.routing?.routes[0]?.route).toBe(astro + ":" + WUGNOT.tokenKey + ":3000*POOL*" + WUGNOT.tokenKey + ":" + usd + ":3000");
+    const unknown = await quoteBestOnyx({ ...request, tokenOut: "gno.land/r/other/asset.ASTRO" }, router({ 500: "2", multi: "33000" }));
+    expect(unknown.routing?.checked).toBe(4);
   });
 
   it("prefers direct fills on ties and never tries intermediates for unverified pairs", async () => {

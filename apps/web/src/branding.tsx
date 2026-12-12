@@ -1,4 +1,4 @@
-import { Orbit } from "lucide-react";
+import { Orbit, Sparkles, CircleDollarSign, Hexagon, Tangent, Waves } from "lucide-react";
 import type { CSSProperties } from "react";
 import type { WidgetView } from "./purchase";
 import { Mark } from "./mark";
@@ -24,6 +24,16 @@ export function Coin({ symbol, src, size = 27 }: { symbol: string; src?: string;
         <Mark size={size * 0.65} />
       ) : symbol === "GNOT" || symbol === "wugnot" ? (
         <Orbit size={size * 0.72} strokeWidth={1.7} />
+      ) : symbol==="GNS" ? (
+        <Waves size={size*0.65} strokeWidth={2.6} />
+      ) : symbol==="ASTRO" ? (
+        <Sparkles size={size*0.65} />
+      ) : symbol==="tUSD" ? (
+        <CircleDollarSign size={size*0.72} />
+      ) : symbol==="DXV" ? (
+        <Hexagon size={size*0.67} strokeWidth={2.7} />
+      ) : symbol==="TAPX" ? (
+        <Tangent size={size*0.62} />
       ) : (
         <span style={{ fontSize: size * 0.43 }}>{symbol.slice(0, 2)}</span>
       )}

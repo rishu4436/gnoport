@@ -326,10 +326,13 @@ export class MemoryStore {
     this.events.push({ id: id("evt"), projectId, kind, at: new Date().toISOString() });
   }
 
-  listPublicProjects() {
-    return [...this.projects.values()].filter((project) => project.visibility === "public").map(project => {
-      const widget = this.listProjectWidgets(project.id).find(item => !item.paused);
-      return { ...project, checkout: widget ? { id: widget.id, token: widget.outputToken } : null };
+  listPublicProjects({ allCheckouts = false } = {}) {
+    return [...this.projects.values()].filter(project => project.visibility === "public").flatMap(project => {
+      const active = this.listProjectWidgets(project.id).filter(item => !item.paused);
+      const widgets = allCheckouts ? active : [active[0]];
+      return widgets.map(widget => ({
+        ...project, checkout: widget ? { id: widget.id, token: widget.outputToken } : null,
+      }));
     });
   }
 

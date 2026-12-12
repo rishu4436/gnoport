@@ -56,7 +56,7 @@ def run(driver, session):
     assert page.get_by_role("link",name="Create widget").get_attribute("href")=="/build/widgets"
     page.screenshot(path=str(OUT/"home.png"))
     page.locator("#main-nav").get_by_text("Features").click()
-    for label,url in [("Buy links","/buy/vpts-onyx"),("Routing","/app"),("Bridge","/app/bridge"),("Widgets","https://harbor-sailing-production.up.railway.app/")]:
+    for label,url in [("Buy links","/buy/vpts-onyx"),("Routing","/app/swap"),("Bridge","/app/bridge"),("Widgets","https://harbor-sailing-production.up.railway.app/")]:
         page.get_by_role("button",name=label,exact=True).click()
         assert page.locator("#feature-example .text-link").get_attribute("href")==url
     page.locator("#main-nav").get_by_text("FAQ").click()
@@ -65,6 +65,46 @@ def run(driver, session):
     assert not api_calls,api_calls
     page.locator("header").get_by_role("link",name="Launch app").click()
     page.wait_for_url(SITE+"/app")
+    page.get_by_text("Block 1,234",exact=True).wait_for()
+    assert not page.locator(".purchase-card").count()
+    rows = page.locator(".market-row")
+    assert rows.count()==7
+    assert page.get_by_role("link",name="Swap TAPX").count()==0
+    page.screenshot(path=str(OUT/"markets.png"),full_page=True)
+    page.locator(".market-tabs").get_by_text("Newest").click()
+    assert rows.first.get_attribute("data-symbol")=="TAPX"
+    page.locator(".market-tabs").get_by_text("Trending").click()
+    assert rows.first.get_attribute("data-symbol")=="GNS"
+    page.get_by_label("Search tokens").fill("astro_token")
+    assert rows.count()==1
+    page.get_by_role("button",name="Favorite ASTRO").click()
+    page.reload()
+    page.get_by_text("Block 1,234",exact=True).wait_for()
+    page.locator(".market-tabs").get_by_text("Favorites").click()
+    assert rows.count()==1 and rows.first.get_attribute("data-symbol")=="ASTRO"
+    page.get_by_role("button",name="Details for ASTRO").click()
+    assert "/astro_token.ASTRO" in page.get_by_role("dialog").inner_text()
+    page.keyboard.press("Escape")
+    page.locator(".market-tabs").get_by_text("All tokens").click()
+    page.get_by_label("Filter markets").select_option("checkout")
+    assert rows.count()==1 and rows.first.get_attribute("data-symbol")=="VPTS"
+    page.get_by_label("Filter markets").select_option("swap")
+    assert rows.count()==6
+    page.get_by_label("Sort by Price").click()
+    page.get_by_label("Sort by Price").click()
+    assert rows.first.get_attribute("data-symbol")=="DXV"
+    page.get_by_role("link",name="Swap ASTRO").click()
+    page.wait_for_url("**/app/swap?from=GNOT&to=ASTRO")
+    assert page.get_by_label("Output token").input_value().endswith("/astro_token.ASTRO")
+    page.get_by_text("Review in wallet").wait_for()
+    page.get_by_label("Reverse swap direction").click()
+    assert page.get_by_label("Amount in ASTRO").count()==1
+    page.goto(SITE+"/app/swap?from=GNOT&to=UNLISTED")
+    page.get_by_text("Unsupported swap pair").wait_for()
+    assert not page.locator(".purchase-card").count()
+    page.locator("#main-nav").get_by_text("Swap",exact=True).click()
+    page.wait_for_url(SITE+"/app/swap")
+    print("PASS · token markets, rankings, search, favorites, filters and swap links",flush=True)
     assert page.get_by_label("Amount in GNOT").input_value()=="0.1"
     page.screenshot(path=str(OUT/"app.png"))
     print("PASS · marketing navigation, feature destinations and dedicated exchange",flush=True)
@@ -188,7 +228,7 @@ def run(driver, session):
     assert page.get_by_label("Amount in GNS").count()==1
     for width in [320,390,768,1024,1280]:
         page.set_viewport_size({"width":width,"height":840})
-        for path in ["/","/app","/buy/vpts-onyx","/build/widgets","/docs","/app/trade","/app/rewards"]:
+        for path in ["/","/app","/app/swap","/buy/vpts-onyx","/build/widgets","/docs","/app/trade","/app/rewards"]:
             page.goto(SITE+path)
             page.wait_for_timeout(160)
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),(width,path)

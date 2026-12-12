@@ -1,4 +1,4 @@
-import { GNOSWAP, VPTS_TOKEN, WUGNOT } from "@velport/config";
+import { GNOSWAP, ONYX_ASSETS, WUGNOT } from "@velport/config";
 
 export interface Hop {
   readonly tokenIn: string;
@@ -45,11 +45,12 @@ export function multiHopRoute(hops: readonly Hop[]): string {
     .join("*POOL*");
 }
 
-// These two Onyx pools have been verified in both directions with DrySwapRoute.
+// Reviewed Onyx assets with indexed 0.3% wugnot pools. DrySwapRoute must
+// confirm the complete route for the current amount before it can be used.
 // Never accept a client-provided path or infer a pool from a token symbol.
 export function verifiedTwoHop(tokenIn: string, tokenOut: string): Hop[] | null {
-  const gns = GNOSWAP.gnsTokenKey;
-  if (!((tokenIn === gns && tokenOut === VPTS_TOKEN) || (tokenIn === VPTS_TOKEN && tokenOut === gns))) return null;
+  const paired = (key: string) => key !== WUGNOT.tokenKey && ONYX_ASSETS.some(asset => asset.swap && asset.key === key);
+  if (tokenIn === tokenOut || !paired(tokenIn) || !paired(tokenOut)) return null;
   return [
     { tokenIn, tokenOut: WUGNOT.tokenKey, fee: 3000 },
     { tokenIn: WUGNOT.tokenKey, tokenOut, fee: 3000 },

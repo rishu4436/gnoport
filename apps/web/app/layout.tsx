@@ -5,6 +5,7 @@ import "./globals.css";
 import "./interface.css";
 import "./site.css";
 import "./rewards.css";
+import "./markets.css";
 import { Frame } from "../src/frame";
 
 export const metadata: Metadata = {

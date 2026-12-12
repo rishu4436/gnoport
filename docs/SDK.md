@@ -16,7 +16,7 @@ For the standalone Node service use the apps/embed-demo directory, set HOST to 0
 
 Register a project with Adena on Onyx. Choose a pair with existing GnoSwap liquidity. Enter both full token keys. Select a fixed pool fee tier or Auto under Pool & slippage. The common 3000 tier represents 0.3%. For native GNOT, choose `gno.land/r/gnoland/wugnot.wugnot` as input and enable wrapping. Each widget has a fixed destination token. Quotes depend on current liquidity and a synchronized Onyx node.
 
-Auto routing compares exact-input GnoSwap simulations across 0.01%, 0.05%, 0.3% and 1% pools. For GNS ↔ VPTS it also checks a two-pool path through wrapped GNOT at 0.3% per pool. The highest full-fill output wins before network gas, with direct routes preferred on ties. The selected path and minimum received stay bound to the quote for review. An embedding page cannot change them. Existing fixed-pool widgets keep their original tier.
+Auto routing compares exact-input GnoSwap simulations across 0.01%, 0.05%, 0.3% and 1% pools. Between distinct supported tokens (GNS, VPTS, ASTRO, DXV and tUSD), it also checks a two-pool path through wrapped GNOT at 0.3% per pool. The highest full-fill output wins before network gas, with direct routes preferred on ties. The selected path and minimum received stay bound to the quote for review. An embedding page cannot change them. Existing fixed-pool widgets keep their original tier.
 
 Enable **Show mainnet bridge estimates** to add a Bridge tab. It reads GNOT or BUBBLE fees and limits for Gno.land mainnet → Solana. The official bridge opens separately. The widget never asks for a bridge signature and cannot combine a mainnet transfer with an Onyx swap.
 
@@ -98,3 +98,11 @@ Visit [Rewards](https://velport-production.up.railway.app/app/rewards), sign an 
 The first five eligible swaps per wallet per UTC settlement day earn 100 base points each. This includes VELPORT’s exchange, hosted purchases, tracked links and embeds. Bronze starts at 0 points, Silver at 500, Gold at 1,500, Platinum at 3,000 and Diamond at 5,000. Future swaps add 0, 2, 4, 6 or 8 points respectively. Joining through an invitation adds 5 more points per eligible swap. The inviter gets 15 points per direct eligible swap, capped at 20 bonuses per UTC day. Rewards do not cascade through the referral tree.
 
 The pilot replays a journal of unique Onyx transaction hashes recorded when a saved checkout matches the chain result. Only enrolled wallets earn at settlement. Browser events, visits, quotes, estimates and failed transactions earn nothing. The score is off-chain and carries no promised cash value, token or payout. Wallet counts do not measure unique people.
+
+## Onyx token markets
+
+[Markets](https://velport-production.up.railway.app/app) combines public, active widget checkouts with supported wrapped GNOT pools from the Onyx indexer. Use [a direct swap link](https://velport-production.up.railway.app/app/swap?from=GNOT&to=ASTRO) for a reviewed pair. The GNOT input wraps native GNOT. A GNOT output stays wrapped as wugnot. The app rejects unsupported symbols and identical endpoints. A newly discovered pool does not automatically authorize token approvals.
+
+`GET /api/v1/markets/onyx-1/tokens` returns market records keyed by full GRC20 token key. The API caches the public chain snapshot for one minute and reads active project checkouts for each request. The index covers the last 100 successful transactions in each of three queries for pool creation, swap events and GnoSwap position activity. Each query has its own window. Trending counts pool swaps and uses GNOT volume to break ties. Newest uses the earliest indexed pool creation block for each token. The GNOT row aggregates the other rows.
+
+Prices are indexed snapshots from the pool with the most GNOT reserves. Liquidity is the GNOT reserve side across tiers. The site labels total supply times price separately because circulating supply is unavailable. Missing metrics stay empty, and an indexer outage marks cached results stale. Never use these figures for settlement. Every swap requires a separate router simulation and wallet approval.

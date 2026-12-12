@@ -87,6 +87,11 @@ describe("postgres persistence", () => {
     expect((await second.listPublicProjects()).map((project) => project.slug)).toEqual(["alpha"]);
     expect((await second.getWidget(widget.id))?.version).toBe(1);
     expect((await second.listPublicProjects())[0]?.checkout).toEqual({id:widget.id,token:widget.outputToken});
+    const another = await second.saveWidget({ ...widget, id: undefined, outputToken: "gno.land/r/another/token.OTHER" });
+    const all = await second.listPublicProjects({ allCheckouts: true });
+    expect(all.map(p => p.checkout?.token).sort()).toEqual([another.outputToken, widget.outputToken].sort());
+    await second.saveWidget({ ...another, paused: true });
+    expect((await second.listPublicProjects({ allCheckouts: true })).map(p => p.checkout?.id)).toEqual([widget.id]);
     expect((await second.visitLink(link.code))?.visits).toBe(1);
     expect(await second.projectAnalytics(alpha.id)).toMatchObject({ events: 1 });
     await expect(second.createProject({

@@ -9,7 +9,7 @@ import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import { assistantReply, listTools, runReadOnlyTool } from "@velport/ai-tools";
 import { quoteBridge } from "@velport/bridge-adapter";
-import { BRIDGE, EXECUTION_FEE_BPS, GNOSWAP, WUGNOT, getNetwork, listNetworks } from "@velport/config";
+import { BRIDGE, EXECUTION_FEE_BPS, GNOSWAP, ONYX_ASSETS, WUGNOT, getNetwork, listNetworks } from "@velport/config";
 import { executionDisabled, MemoryStore, type ProductStore, type Project, type Role } from "@velport/database";
 import { OnyxUnavailable, onyx, readNetworkStatus } from "@velport/gno-client";
 import { assertTokenKey, quoteBestOnyx, quoteExactInSingle, type QuoteRequest } from "@velport/gnoswap-adapter";
@@ -25,6 +25,7 @@ import { verifyAdenaProof } from "./adena-proof.js";
 import { deployManifest, ONYX_DEPLOYER, readOnyxAccount, VPTS_TOKEN } from "./onyx-deploy.js";
 import { createPurchaseQuote, createWidgetQuote, prepareWidgetPurchase, type PurchaseClient } from "./purchase.js";
 import { cachedDeployments, deploymentSnapshot } from "./discover.js";
+import { marketReader, withProjects } from "./markets.js";
 import { loadTradeCandles, readSwapResult } from "./market.js";
 import { reconcileIntent } from "./reconcile.js";
 import { assertPublicWebhookUrl } from "./ssrf.js";
@@ -34,6 +35,7 @@ export interface ApiOptions {
   readonly store?: ProductStore;
   readonly origin?: string;
   readonly logger?: boolean;
+  readonly markets?: ReturnType<typeof marketReader>;
   readonly ready?: () => Promise<{ rpcUrl: string }>;
   readonly gatewayKey?: string;
   readonly quoteSwap?: (request: QuoteRequest) => Promise<SwapQuote>;
@@ -128,6 +130,12 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     return { chainId: "onyx-1", address, ...account, reserveUgnot: "100000000" };
   });
 
+  const markets = options.markets ?? marketReader();
+  app.get("/v1/markets/onyx-1/tokens", async () => {
+    const [report, projects] = await Promise.all([markets(), store.listPublicProjects({ allCheckouts: true })]);
+    return withProjects(report, projects);
+  });
+
   app.get("/v1/markets/:id/candles", async (request, reply) => {
     const { id } = request.params as { id: string };
     const network = getNetwork(id);
@@ -176,25 +184,13 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
   });
 
   app.get("/v1/tokens", async () => ({
-    tokens: [
-      {
-        id: GNOSWAP.observedPools[0]?.token0,
-        chainId: "onyx-1",
-        symbol: "wugnot",
-        decimals: 6,
-        packagePath: "gno.land/r/gnoland/wugnot",
-        verified: true,
-      },
-      {
-        id: GNOSWAP.observedPools[0]?.token1,
-        chainId: "onyx-1",
-        symbol: "GNS",
-        decimals: GNOSWAP.gnsDecimals,
-        packagePath: "gno.land/r/gnoswap/gns",
-        verified: true,
-        decimalsNote: "GNS exposes Decimals() on Onyx.",
-      },
-    ],
+    tokens: ONYX_ASSETS.map(asset => ({
+      id: asset.key, chainId: "onyx-1", name: asset.name, decimals: asset.decimals,
+      symbol: asset.key === WUGNOT.tokenKey ? WUGNOT.symbol : asset.symbol,
+      packagePath: asset.key.slice(0, asset.key.lastIndexOf(".")),
+      verified: asset.key === WUGNOT.tokenKey || asset.key === GNOSWAP.gnsTokenKey,
+      swap: asset.swap,
+    })),
     bridge: BRIDGE.assets,
   }));
 
@@ -691,7 +687,9 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       autoRoute: widget ? widget.autoRoute === true : body.autoRoute === true,
       slippageBps: widget?.slippageBps ?? body.slippageBps ?? 50, wrapNative,
       amountIn: link?.amount ?? body.amountIn ?? "", parentOrigin: origin,
-      widgetVersion: widget?.version, inputDecimals: widget?.inputDecimals, outputDecimals: widget?.outputDecimals,
+      widgetVersion: widget?.version,
+      inputDecimals: widget?.inputDecimals ?? ONYX_ASSETS.find(asset => asset.key === tokenIn)?.decimals,
+      outputDecimals: widget?.outputDecimals ?? ONYX_ASSETS.find(asset => asset.key === tokenOut)?.decimals,
       referral: link?.referral, quoteSwap, visit: body.visit,
       placement: link ? "link:" + link.code : widget ? "hosted" : undefined,
     });
