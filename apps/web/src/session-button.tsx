@@ -8,7 +8,7 @@ import { api } from "./client";
 
 export function SessionButton() {
   const path = usePathname();
-  const buyer = path === "/" || path.startsWith("/buy/") || path.startsWith("/l/") || path === "/app/trade";
+  const buyer = path === "/app" || path.startsWith("/buy/") || path.startsWith("/l/") || path === "/app/trade";
   const hidden = path.startsWith("/embed/") || path === "/sign" || path === "/connect/buyer";
   const [address, setAddress] = useState("");
   useEffect(() => {

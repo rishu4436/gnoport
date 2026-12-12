@@ -48,9 +48,26 @@ def run(driver, session):
     }''')
     ctx.route("**/bridge/parameters/GNOT",lambda route: route.fulfill(json={"asset":"GNOT","decimals":6,"fee":"5000000","minimum":"10000000","maximum":"25000000000"}))
     page = ctx.new_page()
+    api_calls = []
+    page.on("request",lambda request: api_calls.append(request.url) if "/api/v1/" in request.url else None)
     page.goto(SITE)
-    assert page.get_by_label("Amount in GNOT").input_value()=="0.1"
+    page.locator("#vision").wait_for()
+    assert not page.locator(".purchase-card, .nav-wallet").count()
+    assert page.get_by_role("link",name="Create widget").get_attribute("href")=="/build/widgets"
     page.screenshot(path=str(OUT/"home.png"))
+    page.locator("#main-nav").get_by_text("Features").click()
+    for label,url in [("Buy links","/buy/vpts-onyx"),("Routing","/app"),("Bridge","/app/bridge"),("Widgets","https://harbor-sailing-production.up.railway.app/")]:
+        page.get_by_role("button",name=label,exact=True).click()
+        assert page.locator("#feature-example .text-link").get_attribute("href")==url
+    page.locator("#main-nav").get_by_text("FAQ").click()
+    page.locator("#faq summary").last.click()
+    page.locator("#faq details[open]").wait_for()
+    assert not api_calls,api_calls
+    page.locator("header").get_by_role("link",name="Launch app").click()
+    page.wait_for_url(SITE+"/app")
+    assert page.get_by_label("Amount in GNOT").input_value()=="0.1"
+    page.screenshot(path=str(OUT/"app.png"))
+    print("PASS · marketing navigation, feature destinations and dedicated exchange",flush=True)
     page.get_by_label("Amount in GNOT").fill("0.25")
     page.locator(".widget-switch").get_by_text("Bridge").click()
     page.get_by_text("25 GNOT",exact=True).wait_for()
@@ -171,7 +188,7 @@ def run(driver, session):
     assert page.get_by_label("Amount in GNS").count()==1
     for width in [320,390,768,1024,1280]:
         page.set_viewport_size({"width":width,"height":840})
-        for path in ["/","/buy/vpts-onyx","/build/widgets","/docs","/app/trade"]:
+        for path in ["/","/app","/buy/vpts-onyx","/build/widgets","/docs","/app/trade"]:
             page.goto(SITE+path)
             page.wait_for_timeout(160)
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),(width,path)

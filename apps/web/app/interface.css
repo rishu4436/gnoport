@@ -65,60 +65,6 @@ body { -webkit-font-smoothing: antialiased; letter-spacing: -.014em; }
   .brand {font-size:.9rem}
 }
 
-/* Full-width illustrated opening */
-.landing { position: relative; isolation: isolate; background:#000; overflow:hidden; }
-.portal-scene { position:absolute; inset:0; z-index:-2; background:url(/portal.webp) 69% center / cover no-repeat; }
-.landing::after { content:""; position:absolute; inset:0; background:linear-gradient(transparent 76%,var(--background)),linear-gradient(to right,#06060ac4, #06060a99 31%,transparent 64%); z-index:-1; }
-.portal-scene i { position:absolute; width:4px; height:4px; border-radius:4px; background:white; box-shadow:0 0 12px 4px #b48cff; animation:twinkle 5s ease-in-out infinite; opacity:.18; left:54%; top:24%; }
-.portal-scene i:nth-child(2) { left:90%; top:33%; animation-delay:-2s; }
-.portal-scene i:nth-child(3) { left:45%; top:52%; animation-delay:-3.5s; }
-@keyframes twinkle { 45% {opacity:.9; transform:scale(1.1)} 80%{opacity:.04; transform:scale(.55)} }
-.landing-inner { display:flex; align-items:center; justify-content:space-between; gap:4%; padding:clamp(42px,5vw,90px) 0 clamp(54px,6vw,115px); min-height:clamp(580px,45vw,765px); }
-.hero-copy {padding-left:1.5%; flex:1; min-width:0}
-.hero-eyebrow { display:flex; align-items:center; gap:9px; color:#cdb7f9; font-size:.77rem; font-weight:520; letter-spacing:.075em; text-transform:uppercase; }
-.hero-copy h1 {margin:24px 0 30px; font-size:clamp(4rem,6.35vw,6.8rem); line-height:1; font-weight:550; letter-spacing:-.073em; }
-.hero-copy em { display:inline-block; font:italic 400 1.25em/.92 "Instrument Serif",serif; letter-spacing:-.045em; padding-right: .08em; color:#cdb4ff; }
-.hero-copy p { color:#b7b6c2; font-size:clamp(1rem,1.31vw,1.22rem); max-width: 42ch; line-height:1.56; font-weight:410; text-wrap:pretty; }
-.hero-copy .actions { margin-top:31px; gap:13px; }
-.hero-btn { min-height:49px; border-radius:50px; padding:12px 24px; font-size:.94rem; gap:10px; }
-.hero-btn.btn { box-shadow:inset 0 1px 1px #fff6, 0 4px 30px #b580fa27; }
-.hero-btn.btn-ghost { background:#ffffff0c; border-color:#ffffff38; }
-.playground { padding-top:34px; padding-bottom:90px; }
-.play-heading { display:flex; gap:10px; align-items:center; justify-content:space-between; margin-bottom:25px; }
-.play-heading h2 { font-size:clamp(1.65rem,2.6vw,2.55rem); letter-spacing:-.048em; font-weight:530; }
-.play-heading a { font-size:.9rem; font-weight:500; gap:9px; }
-@media(min-width:1900px){.portal-scene{background-size:auto 100%; background-position: 50% center; mask-image:linear-gradient(to left,transparent,#000 calc(50% - 870px))}}
-@media(max-width:1080px){
- .portal-scene {background-position:61% center}
- .hero-copy p { max-width:36ch; }
-}
-@media(max-width:1010px){
- .landing-inner {padding:50px 0 62px;}
- .hero-copy h1 {font-size:6vw}
- .hero-copy p {font-size:.95rem;max-width:32ch;}
- .hero-btn {font-size:.83rem; padding:11px 15px; min-height:43px}
- .hero-copy .actions {gap:8px}
-}
-@media(max-width:820px){
- .landing-inner {padding:30px 0 50px; text-align:center; flex-direction:column; gap:26px}
- .hero-copy {padding:0}
- .hero-copy h1 {font-size:clamp(2.6rem,10.8vw,4.7rem); margin:12px 0 16px;}
- .hero-eyebrow,.hero-copy .actions {justify-content:center;}
- .hero-eyebrow {font-size:.66rem}
- .hero-copy p {max-width:43ch; margin:auto; text-wrap:balance; font-size:.9rem;}
- .hero-copy .actions {margin-top:17px; gap:10px;}
- .hero-btn {min-height:40px;padding:9px 13px;gap:6px}
- .portal-scene {background-size:auto 100%;background-position:82% center;}
- .landing::after {background:linear-gradient(#000c, #0008 30%,transparent 65%,var(--background) 99%)}
- .portal-scene i {display:none}
-}
-@media(max-width:680px){
- .playground {padding-top:20px}
- .play-heading {margin-bottom:17px}
- .play-heading h2 {font-size:1.45rem}
- .play-heading a {font-size:.8rem;gap:4px}
-}
-
 /* Studio */
 .spread,.swap-head,.swap-tools,.amount-row,.amount-label,.powered,.quote-summary,.canvas-bar,.exchange-nav {
   display:flex; align-items:center; justify-content:space-between; gap:10px;
@@ -387,23 +333,12 @@ html:has(dialog[open]) {overflow:hidden}
 .discover-layout .card-bar input {max-width:65%}
 .discover-layout .panel {align-self:start}
 
-/* Landing exchange and route comparison */
-.landing-widget {width:clamp(365px,34vw,440px);flex:none;text-align:left;}
-.landing-widget .swap-card {
-  background:linear-gradient(125deg,#1c1926f5,#0e0e15f5 66%);
-  border:1px solid #e5d3ff47; border-radius:26px;
-  box-shadow:0 24px 78px #0804119c, inset 0 1px 0 #ffffff12, 0 0 48px #aa7dff22;
-  backdrop-filter:blur(22px);
-}
-.widget-switch,.play-toggle,.route-line,.route-line span,.bridge-path,.bridge-path span {display:flex; align-items:center}
+/* Swap and bridge controls */
+.widget-switch,.route-line,.route-line span,.bridge-path,.bridge-path span {display:flex; align-items:center}
 .widget-switch {gap:16px;}
 .widget-switch button {color:#a09aaa; font-size:1.15rem; font-weight:530; letter-spacing:-.035em; padding:3px 0;}
 .widget-switch button:is(:hover,[aria-pressed=true]) {color:var(--text)}
 .widget-switch button[aria-pressed=true] {box-shadow:0 2px var(--accent)}
-.play-toggle {gap:12px; letter-spacing:inherit;}
-.play-toggle svg {color:var(--accent)}
-.play-toggle[aria-expanded=true] svg {transform:rotate(180deg)}
-.play-heading {border-top:1px solid #ffffff1f;padding-top:28px}
 .route-line {justify-content:space-between; gap:6px; margin:15px 0 0; padding:0 4px; width:100%; font-size:.73rem; font-weight:480; flex-wrap:wrap;}
 .route-line span {gap:6px; color:var(--accent)}
 .route-line span:last-child {color:var(--muted); gap:2px;}
@@ -420,19 +355,9 @@ html:has(dialog[open]) {overflow:hidden}
 .bridge-preview .details>div {padding:8px 2px;}
 .bridge-preview .details :is(dd,dt) {font-size:.8rem}
 .bridge-disclosure {font-size:.73rem; color:var(--muted); line-height:1.5; margin-top:14px;}
-@media(max-width:820px){
- .landing-widget {width:min(440px,100%);}
- .landing .page {width:calc(100% - 30px)}
- .landing-widget .swap-card {padding:15px}
-}
 @media(max-width:400px){
- .hero-copy p {font-size:.84rem}
- .hero-btn {font-size:.78rem; padding-inline:10px}
- .hero-copy .actions {gap:6px}
  .widget-switch {gap:12px}
  .widget-switch button {font-size:1.03rem}
  .bridge-path {font-size:.74rem}
  .route-line {font-size:.68rem}
- .play-heading h2 {font-size:1.12rem}
- .play-toggle {gap:4px}
 }

@@ -7,8 +7,16 @@ import { useState } from "react";
 import { Mark } from "./mark";
 import { SessionButton } from "./session-button";
 
-const nav = [
-  ["/app/trade", "Swap"],
+const siteNav = [
+  ["/#vision", "Vision"],
+  ["/#features", "Features"],
+  ["/#how-it-works", "How it works"],
+  ["/#faq", "FAQ"],
+  ["/docs", "Docs"],
+] as const;
+
+const appNav = [
+  ["/app", "Swap"],
   ["/build/widgets", "Widget Studio"],
   ["/discover", "Discover"],
   ["/build/overview", "Dashboard"],
@@ -17,9 +25,10 @@ const nav = [
 
 export function Frame({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  const isSite = path === "/";
   const [menu, setMenu] = useState(false);
   return (
-    <div className="shell">
+    <div className={isSite ? "shell marketing" : "shell"}>
       <header
         className="topbar"
         onKeyDown={(e) => {
@@ -35,18 +44,22 @@ export function Frame({ children }: { children: React.ReactNode }) {
             VELPORT
           </Link>
           <nav className="nav" id="main-nav" data-open={menu} aria-label="Main navigation">
-            {nav.map(([href, title]) => (
-              <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>
+            {(isSite ? siteNav : appNav).map(([href, title]) => (
+              <Link key={href} href={href} aria-current={path === href || (href === "/app" && path === "/app/trade") ? "page" : undefined}>
                 {title}
                 {title === "Docs" && <ArrowUpRight size={14} />}
               </Link>
             ))}
           </nav>
           <div className="topbar-actions">
-            <span className="network-badge">
-              <i /> Onyx testnet
-            </span>
-            <SessionButton />
+            {isSite ? (
+              <Link href="/app" className="btn launch">Launch app <ArrowUpRight size={17} /></Link>
+            ) : (
+              <>
+                <span className="network-badge"><i /> Onyx testnet</span>
+                <SessionButton />
+              </>
+            )}
             <button
               className="mobile-nav icon-button"
               aria-controls="main-nav"
@@ -68,6 +81,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
           </Link>
           <p>Independent tools for Gno.land · Onyx testnet</p>
           <div>
+            {isSite && <Link href="/build/widgets">Widget Studio</Link>}
             <Link href="/docs">Docs</Link>
             <a href="https://github.com/rishu4436/gnoport" target="_blank" rel="noreferrer">
               GitHub <ArrowUpRight size={13} />

@@ -3,6 +3,7 @@ import "@fontsource-variable/geist";
 import "@fontsource/instrument-serif/latin-400-italic.css";
 import "./globals.css";
 import "./interface.css";
+import "./site.css";
 import { Frame } from "../src/frame";
 
 export const metadata: Metadata = {
