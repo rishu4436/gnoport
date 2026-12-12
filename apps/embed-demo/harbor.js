@@ -1,5 +1,18 @@
 // Harbor never handles a wallet key or supplies swap parameters to the iframe.
 const dialog = document.querySelector("#replay");
+const film = document.querySelector("#film");
+const player = film.querySelector("video");
+function showFilm() {
+  if (floating && widget()?.close) widget().close();
+  film.showModal();
+  player.play().catch(() => { /* Playback controls are available if autoplay is blocked. */ });
+}
+document.querySelector("[data-film]").onclick = showFilm;
+film.querySelector(".close").onclick = () => film.close();
+film.onclose = () => {
+  player.pause();
+  if (location.hash === "#demo") history.replaceState(null, "", location.pathname + location.search);
+};
 const control = dialog.querySelector(".control");
 const notice = document.querySelector(".notice");
 const floating = document.body.dataset.mode === "floating";
@@ -14,6 +27,7 @@ function notify(text) {
 
 for (const button of document.querySelectorAll("[data-buy]")) {
   button.onclick = () => {
+    film.close();
     dialog.close();
     if (!floating) {
       document.querySelector("#checkout").scrollIntoView({ block: "center" });
@@ -74,7 +88,9 @@ dialog.onclose = () => clearTimeout(timer);
 for (const button of document.querySelectorAll("[data-replay]")) {
   button.onclick = () => {
     if (floating && widget()?.close) widget().close();
+    film.close();
     render(0, !matchMedia("(prefers-reduced-motion: reduce)").matches);
     dialog.showModal();
   };
 }
+if (location.hash === "#demo") showFilm();

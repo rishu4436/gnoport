@@ -125,3 +125,8 @@ li [aria-current]{border-color:var(--red);color:var(--red);font-weight:650}
 }
 @media(max-width:360px){.actions{gap:11px}.cta{padding:12px 15px}.play{font-size:13px}.stats>div{font-size:16px}dd{font-size:20px}dd span{font-size:13px}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important}}
+
+#film{width:min(1000px,95%,102dvh);padding:18px 24px 25px}
+#film video{display:block;width:100%;aspect-ratio:1360 / 928;background:var(--ink);margin:12px 0;border-radius:10px}
+#film p{margin:12px 0 18px}
+@media(max-width:600px){#film{padding:12px 14px 16px}#film .control{font-size:14px}}

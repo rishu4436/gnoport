@@ -38,7 +38,7 @@
           <p>Welcome aboard our Gno.land sailing club. Swap testnet GNOT for VPTS, our crew token.</p>
           <div class="actions">
             <button class="cta" data-buy>Get VPTS <svg><use href="#arrow"/></svg></button>
-            <button class="play" data-replay><span aria-hidden="true"></span> Replay a swap</button>
+            <button class="play" data-film><span aria-hidden="true"></span> Watch demo</button>
           </div>
           <div class="note">Test tokens only <b>·</b> Checkout by <a href="{{velport}}/" target="_blank" rel="noopener">VELPORT <svg><use href="#up"/></svg></a></div>
         </div>
@@ -76,6 +76,15 @@
     </section>
   </main>
   <footer class="wrap"><a class="brand" href="/"><img alt="" width="32" height="32" src="/mark.svg">Harbor</a><span>Demo sailing club · Onyx testnet</span><a href="{{velport}}/build/widgets" target="_blank" rel="noopener">Embed VELPORT <svg><use href="#up"/></svg></a></footer>
+  <dialog id="film" aria-labelledby="film-title">
+    <div class="row"><small id="film-title">Harbor · Swap demo</small><button aria-label="Close video" class="close" autofocus>×</button></div>
+    <video controls playsinline muted preload="none" aria-label="Recorded Onyx trade followed by a simulated VELPORT checkout" src="/checkout.mp4"></video>
+    <p>The first trade is a recorded Onyx purchase. The checkout uses a simulated wallet and quote.</p>
+    <div class="row">
+      <button class="control" data-replay>View transactions</button>
+      <button class="cta" data-buy>Get VPTS <svg><use href="#arrow"/></svg></button>
+    </div>
+  </dialog>
   <dialog id="replay" aria-labelledby="replay-title">
     <div class="row"><small>Swap replay · Onyx</small><button aria-label="Close replay" class="close" autofocus>×</button></div>
     <h2 id="replay-title">A crew token<br><em>purchase.</em></h2>

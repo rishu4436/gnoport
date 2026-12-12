@@ -4,7 +4,9 @@
 
 ## Live example
 
-[Harbor Sailing Club](https://harbor-sailing-production.up.railway.app/) is a sample project website on a separate Railway service. **Get VPTS** opens the actual VELPORT checkout. **Replay a swap** walks through a past gnokey purchase, including links to the wrap, approval and final Onyx transaction. The replay runs without a wallet and never submits a transaction.
+[Harbor Sailing Club](https://harbor-sailing-production.up.railway.app/) is a sample project website on a separate Railway service. **Get VPTS** opens the actual VELPORT checkout. [Watch demo](https://harbor-sailing-production.up.railway.app/#demo) shows the historical swap and a clearly labeled simulation of checkout through confirmation. **View transactions** walks through a past gnokey purchase, including links to the wrap, approval and final Onyx transaction. The replay runs without a wallet and never submits a transaction.
+
+Railway serves the standalone files on the `harbor-sailing-site` branch. The contents of that branch match the [apps/embed-demo](../apps/embed-demo) directory on the pilot branch. Publish just this directory for the partner site so it does not inherit the pilot’s Railway configuration.
 
 The example under [apps/embed-demo](../apps/embed-demo) uses a dedicated VPTS widget with only the Harbor origin enabled. The VELPORT seed creates this placement once on the public pilot. Restarting the server preserves edits and revocations. If the Harbor service moves, remove its old origin in Widget Studio before releasing the domain. A different site needs its own saved widget or explicit origin authorization.
 

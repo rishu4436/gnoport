@@ -79,12 +79,14 @@ def run(driver, session):
     page.set_viewport_size({"width":390,"height":844})
     page.goto(PARTNER)
     wait_for_embed(page)
-    page.locator(".hero [data-replay]").click()
+    page.locator(".hero [data-film]").click()
+    page.locator("#film video").wait_for()
+    page.locator("#film [data-replay]").click()
     page.get_by_text("0.2 GNOT wrapped").wait_for()
-    page.locator("dialog li button").last.click()
+    page.locator("#replay li button").last.click()
     page.get_by_text("0.196211 VPTS received").wait_for()
     assert page.locator(".stage a").get_attribute("href").endswith("f166ac74a096a3a24fb1dfb58eb874bb81e09c8601cb20abbcd355e54e28d4f7")
-    page.locator("dialog [data-buy]").click()
+    page.locator("#replay [data-buy]").click()
     frame = page.frames[-1]
     with page.expect_popup() as wallet:
         frame.get_by_text("Connect Adena",exact=True).click()
