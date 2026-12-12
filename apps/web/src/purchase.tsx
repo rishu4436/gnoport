@@ -472,9 +472,11 @@ export function PurchaseForm({
 }) {
   const { inputToken, outputToken, wrapNative, slippageBps, fee, autoRoute } = widget;
   const decimals = precision(inputToken, widget.inputDecimals);
-  const [amount, setAmount] = useState(() =>
-    fixedAmount ? formatBaseUnits(fixedAmount, decimals ?? 0) : wrapNative ? "0.1" : "1",
-  );
+  const [amount, setAmount] = useState(() => {
+    if (fixedAmount) return formatBaseUnits(fixedAmount, decimals ?? 0);
+    // A whole token can exceed the available depth of an Onyx pool.
+    return wrapNative || (autoRoute && (decimals ?? 0) > 0) ? "0.1" : "1";
+  });
   const [bridge, setBridge] = useState(false);
   const [settings, setSettings] = useState(false);
   const [details, setDetails] = useState(wide);

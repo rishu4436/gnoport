@@ -70,6 +70,13 @@ def run(driver, session):
     page.get_by_label("Test widget",exact=True).click()
     page.get_by_role("dialog").get_by_text("Review purchase").wait_for()
     page.get_by_label("Close test").click()
+    page.get_by_text("Pool & slippage").click()
+    page.locator('select[name="fee"]').select_option("0")
+    page.get_by_label("Input token key").fill("gno.land/r/gnoswap/gns.GNS")
+    assert page.get_by_label("Amount in GNS").input_value()=="0.1"
+    page.get_by_label("Input token key").fill("gno.land/r/gnoland/wugnot.wugnot")
+    page.locator('select[name="fee"]').select_option("3000")
+    page.get_by_text("Pool & slippage").click()
     page.get_by_label("Receive token").select_option(label="GNS · GnoSwap")
     page.get_by_text("Preview only · Save to publish").wait_for()
     assert page.get_by_text("Review purchase").count()==0

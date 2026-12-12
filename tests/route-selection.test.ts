@@ -59,6 +59,16 @@ describe("GnoSwap route selection", () => {
     await expect(quoteBestOnyx({ ...request, chainId: "gnoland-1" }, read)).rejects.toThrow(/Onyx/);
   });
 
+  it("rejects a partial fill on the second pool without changing the input", async () => {
+    const quote = await quoteBestOnyx({ ...request, amountIn: "1000000" }, async url =>
+      expression(url).includes("*POOL*")
+        ? qeval('("0" string) ("0" string) ("[GNOSWAP-ROUTER-020] insufficient liquidity for swap || partial fill on hop(1)" string)')
+        : qeval("[GNOSWAP-POOL-005]"));
+    expect(quote.inputAmount).toBe("1000000");
+    expect(quote.executable).toBe(false);
+    expect(quote.reason).toMatch(/smaller swap/);
+  });
+
   it("binds an opted-in embed to its chosen route, minimum and account", async () => {
     const store = new MemoryStore();
     await seedOnyxDemo(store, origin);

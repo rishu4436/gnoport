@@ -244,7 +244,15 @@ export async function quoteBestOnyx(request: QuoteRequest, fetchImpl: typeof fet
     if (results.some(result => result.status === "rejected" && result.reason instanceof OnyxUnavailable)) throw new OnyxUnavailable();
     const fallback = results.find(result => result.status === "fulfilled");
     if (!fallback) throw new Error("Could not reach the GnoSwap router.");
-    return { ...fallback.value, executable: false, reason: "No available GnoSwap route could fill this amount. Try a different amount or pair." };
+    const limited = results.some(result => result.status === "fulfilled" &&
+      /partial fill|insufficient liquidity|cannot fill the full amount/i.test(result.value.reason));
+    return {
+      ...fallback.value,
+      executable: false,
+      reason: limited
+        ? "No route has enough liquidity for the full amount. Try a smaller swap."
+        : "No available GnoSwap route could fill this amount. Try a different amount or pair.",
+    };
   }
   return {
     ...best,
