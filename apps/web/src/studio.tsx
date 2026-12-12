@@ -18,6 +18,7 @@ import {
 import { post } from "./client";
 import { message, useData } from "./panels";
 import { PurchaseForm, TOKENS, tokenName, type WidgetView } from "./purchase";
+import { PublishKit } from "./campaign-report";
 import { CopyValue, ModePicker, SavedWidget, snippet, useOrigin, type Mode } from "./widget-kit";
 import { brandStyle, Coin } from "./branding";
 import type { ProjectView } from "./public-project";
@@ -373,7 +374,7 @@ export function Studio({
           )}
           {project && !editing && (
             <label>
-              Widget name
+              Campaign / widget name
               <input name="name" required maxLength={80} defaultValue="Purchase widget" />
             </label>
           )}
@@ -509,6 +510,7 @@ export function Studio({
                   label={project && active ? "Copy embed code" : "Copy template"}
                 />
               )}
+              {project && active && <PublishKit key={active.id} widget={active} hosted={hosted} mode={mode} />}
               {!project && <p>Sample only. Publish a widget to get your own ID and share your design.</p>}
               {project && !active && <p>Save your widget to generate the code with its ID.</p>}
               {project && active && !active.origins.length && (

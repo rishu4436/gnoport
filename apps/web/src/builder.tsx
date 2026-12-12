@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { CampaignReport, type Analytics } from "./campaign-report";
+import { useEffect, useState, type ReactNode } from "react";
 import { post } from "./client";
 import { message, useData } from "./panels";
 import { Studio } from "./studio";
@@ -190,9 +191,10 @@ function ProjectTools({ project, section }: { project: ProjectView; section: str
   const [generated, setGenerated] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [teamError, setTeamError] = useState("");
-  const widgets = useData<{ widgets: WidgetView[] }>(section === "links" || section === "widgets" ? `/v1/projects/${project.id}/widgets?view=${refresh}` : null);
+  const widgets = useData<{ widgets: WidgetView[] }>(section === "links" || section === "widgets" || section === "analytics" ? `/v1/projects/${project.id}/widgets?view=${refresh}` : null);
   const team = useData<{ members: { address: string; role: string }[] }>(section === "team" ? `/v1/projects/${project.id}/team?view=${refresh}` : null);
-  const analytics = useData<{ events: number; confirmedAttributed: number }>(section === "analytics" ? `/v1/analytics/projects/${project.id}` : null);
+  const placements = useData<{ links: { code: string; referral: string }[] }>(section === "analytics" ? `/v1/projects/${project.id}/links?view=${refresh}` : null);
+  const analytics = useData<Analytics>(section === "analytics" ? `/v1/analytics/projects/${project.id}?view=${refresh}` : null);
   const notices = useData<{ notifications: { id: string; kind: string; body: string; at: string }[] }>(["activity", "analytics"].includes(section) ? `/v1/notifications?projectId=${project.id}` : null);
   const developers = useData<{ keys: { id: string }[]; webhooks: { id: string; url: string }[] }>(section === "developers" ? `/v1/projects/${project.id}/developers?view=${refresh}` : null);
   const refreshList = () => setRefresh(refresh + 1);
@@ -210,7 +212,7 @@ function ProjectTools({ project, section }: { project: ProjectView; section: str
         setGenerated(location.origin + path);
       }}>
         <label>Widget<select name="widgetId">{widgets.data.widgets.map((widget) => <option key={widget.id} value={widget.id} disabled={widget.paused}>{widget.name} · {widget.wrapNative ? "GNOT" : tokenName(widget.inputToken)} → {tokenName(widget.outputToken)} {widget.paused ? "(paused)" : ""}</option>)}</select></label>
-        <div className="grid-2"><label>Fixed pay amount (optional)<input name="amount" inputMode="decimal" placeholder="0.1" /></label><label>Referral tag (optional)<input name="referral" maxLength={100} /></label></div>
+        <div className="grid-2"><label>Fixed pay amount (optional)<input name="amount" inputMode="decimal" placeholder="0.1" /></label><label>Campaign tag (optional)<input name="referral" maxLength={100} /></label></div>
       </ActionForm> : <p className="muted">Create a widget in <Link className="text-link" href="/build/widgets">Widget Studio</Link> before creating a link.</p>}
       {generated && <a className="text-link" href={generated}>Open new link →</a>}
       <SavedLinks project={project.id} refresh={refresh} />
@@ -246,8 +248,10 @@ function ProjectTools({ project, section }: { project: ProjectView; section: str
     </section>}
     {section === "analytics" && <div className="grid-2">
       <div className="panel metric"><span>Confirmed purchases</span><strong>{analytics?.data?.confirmedAttributed ?? "—"}</strong></div>
-      <div className="panel metric"><span>Tracked link events</span><strong>{analytics?.data?.events ?? "—"}</strong></div>
+      <div className="panel metric"><span>Link events</span><strong>{analytics?.data?.events ?? "—"}</strong></div>
     </div>}
+    {section === "analytics" && analytics?.data && <CampaignReport rows={analytics.data.campaigns ?? []}
+      widgets={widgets?.data?.widgets ?? []} links={placements?.data?.links ?? []} refresh={refreshList} />}
     {["analytics", "activity"].includes(section) && <section className="panel">
       <h2>Purchase activity</h2>
       {notices?.data?.notifications.length ? <ul className="stack-list">{notices.data.notifications.map((notice) => {
@@ -255,7 +259,7 @@ function ProjectTools({ project, section }: { project: ProjectView; section: str
         return <li key={notice.id}><span><strong>Purchase confirmed</strong><small>{new Date(notice.at).toLocaleString()}</small></span>{record.hash && <a className="text-link" target="_blank" rel="noreferrer" href={`https://gnoscan.io/transactions/details?chainId=${encodeURIComponent(record.chainId ?? "onyx-1")}&txhash=${encodeURIComponent(record.hash)}`}>View transaction →</a>}</li>;
       })}</ul> : <p className="muted">{notices?.error || "Confirmed purchases will appear here."}</p>}
     </section>}
-    {[widgets?.error, team?.error, analytics?.error, developers?.error].filter(Boolean).map((error) => <p className="warning" key={error}>{error}</p>)}
+    {[widgets?.error, team?.error, placements?.error, analytics?.error, developers?.error].filter(Boolean).map((error) => <p className="warning" key={error}>{error}</p>)}
   </>;
 }
 
@@ -264,6 +268,9 @@ export function BuilderPanel({ section }: { section: string }) {
   const current = session?.data?.session;
   const projects = useData<{ projects: ProjectView[] }>(current ? "/v1/me/projects" : null);
   const [selected, setSelected] = useState("");
+  useEffect(() => {
+    setSelected(new URLSearchParams(location.search).get("project") ?? "");
+  }, [section]);
   const [logout, setLogout] = useState("");
   const project = projects?.data?.projects.find((item) => item.id === selected) ?? projects?.data?.projects[0];
   if (section === "distribution") return <Distribution session={current} />;

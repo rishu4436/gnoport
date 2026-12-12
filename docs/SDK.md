@@ -84,3 +84,17 @@ VELPORT_WIDGET_ID=YOUR_WIDGET_ID VELPORT_MODE=inline npm run dev:embed
 ```
 
 Switch the mode to floating to test the launcher. Test a denied origin by opening the same server with a different hostname. For automated browser checks install Python Playwright and Chromium, then run `npm run build:web` and `npm run test:browser`. Ports 3918–3920 must be free. The fixture has an in-memory API and simulated quotes, Adena and final confirmation. The landing page, partner iframe, SDK, hosted links, signing handoff and status messages use the production web build.
+
+## Publish a campaign and verify installation
+
+Each saved widget is a named campaign. Widget Studio shows the hosted checkout, embed code and a generator for tracked links. Assign a tag to each placement, such as “Community newsletter”. Open the site with the installed widget and use **Check installation** to check the most recent reported load per allowed origin. Hosts can report loads, so treat this as a setup diagnostic. A load cannot prove domain ownership or settlement.
+
+[Campaign results](https://velport-production.up.railway.app/build/analytics) uses the authenticated project analytics endpoint. Its `campaigns` array groups activity by widget and source. Sources are hosted checkout, an individual magic link or an embed origin. Each page load gets a fresh visit ID. Refreshing a quote in the same view leaves the visit count unchanged. A prepared intent counts as reviewed. A hash counts as submitted. Confirmed visits, distinct signing wallets, purchase counts and per-token input volumes require matching transactions. Volume uses integer base units and preserves token identity. A visit can contain multiple purchases. The report starts with instrumented checkouts and does not reconstruct old visits.
+
+## Onyx rewards
+
+Visit [Rewards](https://velport-production.up.railway.app/app/rewards), sign an Adena ownership message and join before swapping. Accept an optional friend code during enrollment. Each wallet can join once. A campaign tag cannot change the personal inviter. A public leaderboard shows shortened wallets, tied ranks and the top 100 scores. The authenticated view shows the wallet’s rank, direct invites, active friends and latest 50 point entries. Only the owner can see their invitation code in the dashboard. Share it deliberately.
+
+The first five eligible swaps per wallet per UTC settlement day earn 100 base points each. This includes VELPORT’s exchange, hosted purchases, tracked links and embeds. Bronze starts at 0 points, Silver at 500, Gold at 1,500, Platinum at 3,000 and Diamond at 5,000. Future swaps add 0, 2, 4, 6 or 8 points respectively. Joining through an invitation adds 5 more points per eligible swap. The inviter gets 15 points per direct eligible swap, capped at 20 bonuses per UTC day. Rewards do not cascade through the referral tree.
+
+The pilot replays a journal of unique Onyx transaction hashes recorded when a saved checkout matches the chain result. Only enrolled wallets earn at settlement. Browser events, visits, quotes, estimates and failed transactions earn nothing. The score is off-chain and carries no promised cash value, token or payout. Wallet counts do not measure unique people.

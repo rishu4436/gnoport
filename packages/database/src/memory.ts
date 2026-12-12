@@ -1,3 +1,4 @@
+import type { Member, RewardReceipt, Visit, CampaignRow } from "./growth.js";
 import { createHash, randomBytes } from "node:crypto";
 
 export type Role = "owner" | "admin" | "editor" | "analytics" | "developer";
@@ -46,6 +47,8 @@ export interface WidgetConfig {
 }
 
 export interface BoundQuote {
+  placement?: string;
+  visit?: string;
   routing?: import("@velport/transaction-engine").SwapQuote["routing"];
   id: string;
   widgetId: string;
@@ -153,6 +156,9 @@ export class MemoryStore {
   readonly events: { id: string; projectId: string; kind: string; at: string }[] = [];
   readonly apiKeys = new Map<string, { projectId: string; hash: string }>();
   readonly webhooks: { id: string; projectId: string; url: string }[] = [];
+  private readonly participants = new Map<string, Member>();
+  private readonly receipts = new Map<string, RewardReceipt>();
+  private readonly visits = new Map<string, Visit & { opened: string }>();
   readonly notices: Notice[] = [];
 
   createProject(input: Omit<Project, "id" | "createdAt" | "verification"> & { verification?: Verification }): Project {
@@ -358,10 +364,58 @@ export class MemoryStore {
     return intent;
   }
 
+  joinRewards(address: string, code: string, invitation: string) {
+    if (this.participants.has(address)) return "joined";
+    if ([...this.participants.values()].some(m => m.code === code)) return "retry";
+    const inviter = [...this.participants.values()].find(item => item.code === invitation)?.address;
+    if (invitation && (!inviter || inviter === address)) return "invalid";
+    this.participants.set(address, { address, code, inviter: inviter ?? null });
+    return "created";
+  }
+
+  rewardSnapshot() {
+    return { members: [...this.participants.values()], receipts: [...this.receipts.values()] };
+  }
+
+  openCheckout(input: Visit) {
+    const id = JSON.stringify([input.widget, input.placement, input.visit]);
+    if (!this.visits.has(id)) this.visits.set(id, { ...input, opened: new Date().toISOString() });
+  }
+
+  campaignRows(projectId: string): CampaignRow[] {
+    const rows: CampaignRow[] = [...this.visits.values()].filter(v => this.getWidget(v.widget)?.projectId === projectId);
+    for (const q of this.boundQuotes.values()) {
+      if (q.projectId !== projectId || !q.placement || !q.visit) continue;
+      const i = q.intentId && this.getIntent(q.intentId);
+      const widget = q.widgetId.startsWith("link:") ? this.getLink(q.widgetId.slice(5))?.widgetId : q.widgetId;
+      if (!widget) continue;
+      rows.push({ widget, placement: q.placement, visit: q.visit, quoted: true, reviewed: !!i, submitted: !!(i && i.hash),
+        buyer: i && i.status === "confirmed" && i.counted ? i.expectation?.caller : undefined,
+        token: q.inputToken, amount: q.amountIn, decimals: q.inputDecimals });
+    }
+    return rows;
+  }
+
+  purchaseHistory(address: string) {
+    return [...this.boundQuotes.values()].reverse().flatMap(q => {
+      const i = q.intentId ? this.getIntent(q.intentId) : null;
+      return i?.hash && i.chainId === "onyx-1" && i.expectation?.caller === address
+        ? [{ quote: q.id, status: i.status, hash: i.hash, input: q.inputToken, amount: q.amountIn, decimals: q.inputDecimals, outputDecimals: q.outputDecimals, output: q.outputToken }] : [];
+    }).slice(0, 50);
+  }
+
   settleIntent(intent: Intent, noticeBody: string | null): Notice | null {
     const current = this.getIntent(intent.id);
     if (!current || current.status === "confirmed" || current.status === "failed") return null;
     this.saveIntent(intent);
+    const caller = intent.expectation?.caller;
+    const hash = intent.hash?.toLowerCase();
+    if (caller && hash && this.participants.has(caller) && intent.status === "confirmed" &&
+        intent.chainId === "onyx-1" && intent.environment === "testnet" &&
+        ["trade", "link_purchase", "widget_purchase"].includes(intent.kind) &&
+        !this.receipts.has(hash) && [...this.boundQuotes.values()].some(q => q.intentId === intent.id && q.consumed)) {
+      this.receipts.set(hash, { address: caller, hash, at: new Date().toISOString() });
+    }
     return noticeBody && intent.projectId
       ? this.addNotification({ projectId: intent.projectId, kind: "purchase_confirmed", body: noticeBody })
       : null;

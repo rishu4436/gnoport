@@ -124,7 +124,13 @@ describe("postgres persistence", () => {
     else env.NODE_ENV = previousNodeEnv;
     if (previousDatabaseUrl === undefined) delete env.DATABASE_URL;
     else env.DATABASE_URL = previousDatabaseUrl;
+    const joins = await Promise.all([second.joinRewards(ownerA,"123456abcdef",""), second.joinRewards(ownerA,"123456abcdef","")]);
+    expect(joins.sort()).toEqual(["created","joined"]);
+    expect(await second.joinRewards(ownerB,"fedcba654321","123456abcdef")).toBe("created");
+    const placement="embed:http://127.0.0.1:3010";
+    await second.openCheckout({widget:widget.id,visit:"view1",placement});
     const quote = await second.saveBoundQuote({
+      placement,visit:"view1",
       widgetId: widget.id, projectId: alpha.id, chainId: "onyx-1", inputToken: widget.inputToken,
       outputToken: widget.outputToken, fee: 3000, amountIn: "1", expectedOutput: "2", minimumOutput: "1",
       route: "test", slippageBps: 50, expiresAt: Date.now() + 60_000, parentOrigin: "http://127.0.0.1:3010", wrapNative: false,
@@ -144,6 +150,14 @@ describe("postgres persistence", () => {
     const decisions = await Promise.all([second.settleIntent(confirmed, "{}"), second.settleIntent(confirmed, "{}")]);
     expect(decisions.filter(Boolean)).toHaveLength(1);
     expect(await second.projectAnalytics(alpha.id)).toMatchObject({ confirmedAttributed: 1 });
+    expect((await second.purchaseHistory(ownerA))[0]).toMatchObject({hash:submitted!.hash,status:"confirmed"});
+    expect((await second.campaignRows(alpha.id)).find(row=>row.quoted)).toMatchObject({buyer:ownerA,amount:"1",placement});
     await second.close();
+    const third=await PostgresStore.connect(url);
+    const journal=await third.rewardSnapshot();
+    expect(journal.members.find(m=>m.address===ownerB)?.inviter).toBe(ownerA);
+    expect(journal.receipts).toHaveLength(1);
+    expect(journal.receipts[0]).toMatchObject({address:ownerA,hash:submitted!.hash});
+    await third.close();
   }, 120_000);
 });

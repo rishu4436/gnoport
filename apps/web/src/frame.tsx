@@ -19,6 +19,7 @@ const appNav = [
   ["/app", "Swap"],
   ["/build/widgets", "Widget Studio"],
   ["/discover", "Discover"],
+  ["/app/rewards", "Rewards"],
   ["/build/overview", "Dashboard"],
   ["/docs", "Docs"],
 ] as const;
@@ -81,6 +82,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
           </Link>
           <p>Independent tools for Gno.land · Onyx testnet</p>
           <div>
+            {isSite && <Link href="/app/rewards">Rewards</Link>}
             {isSite && <Link href="/build/widgets">Widget Studio</Link>}
             <Link href="/docs">Docs</Link>
             <a href="https://github.com/rishu4436/gnoport" target="_blank" rel="noreferrer">

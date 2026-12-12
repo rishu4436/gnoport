@@ -28,9 +28,11 @@ export default function DocsPage() {
         <a className="text-link" href="https://github.com/rishu4436/gnoport/blob/velport-onyx-pilot/docs/SDK.md">Full SDK reference →</a>
       </section>
       <section className="panel form-panel"><h2>Track purchases</h2>
-        <p className="muted">Project Analytics counts transactions matched to the saved checkout. Keep project API keys on your server.</p>
+        <p className="muted">After publishing, open your site and select Check installation in Widget Studio. Compare hosted links and embeds in <Link className="text-link" href="/build/analytics">Campaign results</Link>. Volume uses the input tokens from confirmed purchases. Keep project API keys on your server.</p>
         <pre className="output">GET /api/v1/analytics/projects/PROJECT_ID{"\n"}Authorization: Bearer PROJECT_API_KEY</pre>
         <Link className="text-link" href="/build/developers">Developer settings →</Link>
+        <h3>Buyer rewards</h3>
+        <p className="muted">Buyers can <Link className="text-link" href="/app/rewards">join the Onyx points season</Link> before swapping. A personal invite code is optional at enrollment. Campaign tags only describe placements and never allocate points.</p>
       </section>
     </div>
   </div>;

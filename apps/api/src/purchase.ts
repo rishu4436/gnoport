@@ -6,6 +6,7 @@ import type { SwapQuote } from "@velport/transaction-engine";
 import { assertGnoAddress, parseBaseUnits } from "@velport/validation";
 
 export interface PurchaseClient {
+  visit?: string;
   chainId?: string;
   tokenIn?: string;
   tokenOut?: string;
@@ -71,6 +72,7 @@ export async function createWidgetQuote(input: {
     tokenIn: widget.inputToken, tokenOut: widget.outputToken, fee: widget.fee, autoRoute: widget.autoRoute,
     slippageBps: widget.slippageBps, wrapNative: widget.wrapNative, amountIn: input.amountIn,
     widgetVersion: widget.version, inputDecimals: widget.inputDecimals, outputDecimals: widget.outputDecimals,
+    placement: "embed:" + input.parentOrigin, visit: input.client.visit,
     parentOrigin: input.parentOrigin, quoteSwap: input.quoteSwap, nowMs: input.nowMs,
   });
 }
@@ -82,6 +84,8 @@ export async function createPurchaseQuote(input: QuoteRequest & {
   wrapNative: boolean;
   parentOrigin: string;
   referral?: string;
+  placement?: string;
+  visit?: string;
   widgetVersion?: number;
   inputDecimals?: number;
   outputDecimals?: number;
@@ -98,6 +102,8 @@ export async function createPurchaseQuote(input: QuoteRequest & {
     if (!quote.executable) return { status: 409, body: { error: quote.reason, quote } };
     const selected = quote.routing?.routes[0];
     const bound = await input.store.saveBoundQuote({
+      placement: input.placement,
+      visit: typeof input.visit === "string" && /^[a-f0-9-]{36}$/.test(input.visit) ? input.visit : undefined,
       widgetId: input.widgetId, projectId: input.projectId, chainId: input.chainId,
       inputToken: input.tokenIn, outputToken: input.tokenOut, fee: selected?.fee ?? input.fee,
       amountIn: amount, expectedOutput: quote.expectedOutput, minimumOutput: quote.minimumOutput,

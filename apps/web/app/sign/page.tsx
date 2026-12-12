@@ -51,6 +51,7 @@ function SignBody() {
   const confirmed = tracking?.status === "confirmed";
   const receipt = tracking?.receipt;
   const balances = useBalances(confirmed ? receipt?.locked.caller || "" : "");
+  const reviewBalances = useBalances(prepared?.locked.caller ?? "");
   const output = receipt?.locked.outputToken ?? "";
   const symbol = tokenName(output);
   const seconds = useSecondsLeft(prepared?.quote.expiresAt);
@@ -236,6 +237,14 @@ function SignBody() {
               </div>
               <Fees terms={prepared.quote} outputToken={prepared.locked.outputToken} />
               <div>
+                <dt>Network</dt>
+                <dd>Onyx testnet · {prepared.networkInfo.chainId}</dd>
+              </div>
+              <div>
+                <dt>GNOT balance before fees</dt>
+                <dd>{reviewBalances?.GNOT ? tokenAmount(reviewBalances.GNOT, TOKENS.wugnot) + " GNOT" : "Check in Adena"}</dd>
+              </div>
+              <div>
                 <dt>Signing wallet</dt>
                 <dd className="break">{prepared.locked.caller}</dd>
               </div>
@@ -324,6 +333,8 @@ function SignBody() {
             >
               View on GnoScan · {tracking.hash.slice(0, 7)}…{tracking.hash.slice(-5)} <ArrowUpRight size={15} />
             </a>
+            <a className="text-link" href={"/app/activity?tx="+tracking.hash} target="_blank" rel="noreferrer">Open in Activity ↗</a>
+            {confirmed && <a className="text-link" href="/app/rewards" target="_blank" rel="noreferrer">View rewards ↗</a>}
           </div>
         ) : (
           <button

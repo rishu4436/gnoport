@@ -17,6 +17,7 @@ import {
   Compass,
   Wallet,
   Activity,
+  Trophy,
   CircleHelp,
 } from "lucide-react";
 import Link from "next/link";
@@ -40,6 +41,7 @@ const icons: Record<string, typeof LayoutDashboard> = {
   discover: Compass,
   portfolio: Wallet,
   activity: Activity,
+  rewards: Trophy,
   assistant: CircleHelp,
 };
 function SideIcon({ name }: { name: string }) {
@@ -65,7 +67,7 @@ const groups = {
   ],
   "/app": [
     { label: "Markets", routes: ["overview", "trade", "bridge", "discover"] },
-    { label: "Account", routes: ["portfolio", "activity", "assistant", "settings"] },
+    { label: "Account", routes: ["portfolio", "activity", "rewards", "assistant", "settings"] },
   ],
 };
 

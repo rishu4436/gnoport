@@ -508,6 +508,20 @@ export function PurchaseForm({
     reset();
     setAmount(value);
   }
+  // Tie refreshed quotes to one checkout view. Studio previews never create visits.
+  const visit = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (draft || trade || unavailable || (!embedded && !location.pathname.startsWith("/buy/") && !linkCode)) return;
+    if (!crypto.randomUUID) return;
+    const id = crypto.randomUUID();
+    visit.current = id;
+    void api("/v1/widgets/" + encodeURIComponent(widget.id) + "/open", {
+      method: "POST",
+      headers: embedded ? { "x-velport-parent": parentOrigin ?? "" } : {},
+      body: JSON.stringify({ visit:id, linkCode }),
+    }).catch(() => { /* Tracking is optional. Never block a purchase on analytics. */ });
+    return () => { visit.current = undefined; };
+  }, [widget.id, linkCode, embedded, parentOrigin, draft, trade, unavailable]);
   function requestQuote() {
     if (!canQuote || !units || units === "0") return;
     void load(() =>
@@ -515,13 +529,13 @@ export function PurchaseForm({
         ? api("/v1/widgets/" + encodeURIComponent(widget.id) + "/quote", {
             method: "POST",
             headers: { "x-velport-parent": parentOrigin ?? "" },
-            body: JSON.stringify({ amountIn: units }),
+            body: JSON.stringify({ amountIn: units, visit: visit.current }),
           })
         : post(
             draft ? "/v1/widgets/preview" : "/v1/purchase/quote",
             trade || draft
               ? { tokenIn: inputToken, tokenOut: outputToken, amountIn: units, wrapNative, slippageBps, fee, autoRoute }
-              : { widgetId: widget.id, linkCode, amountIn: units },
+              : { widgetId: widget.id, linkCode, amountIn: units, visit: visit.current },
           ),
     );
   }

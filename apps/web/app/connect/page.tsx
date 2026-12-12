@@ -15,9 +15,12 @@ export default function ConnectPage() {
     setStatus("");
     try {
       const session = await signInWithAdena();
-      const next = new URLSearchParams(location.search).get("next");
-      if (next === "/build/widgets" || next === "/build/links") {
-        location.assign(next);
+      const query = new URLSearchParams(location.search);
+      const next = query.get("next");
+      if (next === "/build/widgets" || next === "/build/links" || next === "/app/rewards" || next === "/app/activity") {
+        const key = next === "/app/rewards" ? "ref" : next === "/app/activity" ? "tx" : "";
+        const value = query.get(key);
+        location.assign(next + (key && value ? "?" + key + "=" + encodeURIComponent(value) : ""));
         return;
       }
       setWallet(session.address);
@@ -34,7 +37,7 @@ export default function ConnectPage() {
       <section className="panel centered-card">
         <Mark size={52} />
         <h1>{wallet ? "Wallet connected" : "Connect your wallet"}</h1>
-        <p className="lede">{wallet || "Sign in with Adena on Onyx to manage your projects. The wallet requests an ownership signature."}</p>
+        <p className="lede">{wallet || "Sign in with Adena on Onyx. The wallet requests an ownership signature without moving funds."}</p>
         {wallet
           ? <Link className="btn" href="/build/overview">Open workspace <span aria-hidden="true">→</span></Link>
           : <button className="btn" disabled={busy} onClick={() => void connect()}>{busy ? "Waiting for Adena…" : "Sign in with Adena"}</button>}

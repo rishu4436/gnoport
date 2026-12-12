@@ -4,3 +4,4 @@ export { executionDisabled, networkOverride, openStore } from "./open.js";
 export type { ProductStore } from "./open.js";
 export { PostgresStore } from "./postgres.js";
 export * as tables from "./schema.js";
+export type { Member, RewardReceipt, Visit, CampaignRow } from "./growth.js";

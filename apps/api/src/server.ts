@@ -2,7 +2,9 @@ import { readBridgeParameters } from "./bridge-parameters.js";
 import { widgetBrand } from "./branding.js";
 import { isIP } from "node:net";
 import { tokenDecimals } from "./token-units.js";
-import { createHash } from "node:crypto";
+import { rewardBoard } from "./rewards.js";
+import { campaigns } from "./campaigns.js";
+import { createHash, randomBytes } from "node:crypto";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import { assistantReply, listTools, runReadOnlyTool } from "@velport/ai-tools";
@@ -619,9 +621,55 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     return reply.clearCookie("velport_session", cookieOptions).send({ ok: true });
   });
 
+  app.get("/v1/rewards", async (request, reply) => {
+    reply.header("cache-control", "private, no-store");
+    const current = await session(request);
+    return rewardBoard(await store.rewardSnapshot(), current?.chainId === "onyx-1" ? current.address : undefined);
+  });
+
+  app.post("/v1/rewards/join", async (request, reply) => {
+    const current = await session(request);
+    if (!current || current.chainId !== "onyx-1") return reply.code(401).send({ error: "Sign in with Adena on Onyx first." });
+    const raw = (request.body as { invite?: unknown } | undefined)?.invite ?? "";
+    if (typeof raw !== "string" || (raw.trim() && !/^[a-f0-9]{12}$/i.test(raw.trim()))) {
+      return reply.code(400).send({ error: "Enter the 12-character invitation code or leave it blank." });
+    }
+    const register = () => store.joinRewards(current.address, randomBytes(6).toString("hex"), raw.trim().toLowerCase());
+    let result = await register();
+    if (result === "retry") result = await register();
+    if (result === "retry") return reply.code(503).send({ error: "Could not allocate an invite code. Please retry." });
+    if (result === "invalid") return reply.code(400).send({ error: "This invitation is invalid or belongs to you." });
+    if (result === "joined") return reply.code(409).send({ error: "This wallet already joined. Invitations can only be used once at enrollment." });
+    return reply.code(201).send({ ok: true });
+  });
+
+  app.get("/v1/purchases/mine", async (request, reply) => {
+    reply.header("cache-control", "private, no-store");
+    const current = await session(request);
+    if (!current || current.chainId !== "onyx-1") return reply.code(401).send({ error: "Sign in with Adena to see your activity." });
+    return { purchases: await store.purchaseHistory(current.address), address: current.address };
+  });
+
+  // Browser loads describe placement only. They can never authorize purchases or award points.
+  app.post("/v1/widgets/:id/open", async (request, reply) => {
+    const widget = await store.getWidget((request.params as { id: string }).id);
+    if (!widget || widget.paused) return reply.code(404).send({ error: "Widget unavailable." });
+    const { visit, linkCode } = (request.body ?? {}) as { visit?: string; linkCode?: string };
+    if (typeof visit !== "string" || !/^[a-f0-9-]{36}$/.test(visit)) return reply.code(400).send({ error: "Invalid visit." });
+    const parent = request.headers["x-velport-parent"];
+    if (parent !== undefined && (typeof parent !== "string" || !widget.origins.includes(parent))) {
+      return reply.code(403).send({ error: "Website not allowed." });
+    }
+    if (linkCode && (typeof linkCode !== "string" || parent || (await store.getLink(linkCode))?.widgetId !== widget.id)) {
+      return reply.code(400).send({ error: "This link does not match the widget." });
+    }
+    await store.openCheckout({ visit, widget: widget.id, placement: parent ? "embed:" + parent : linkCode ? "link:" + linkCode : "hosted" });
+    return { ok: true };
+  });
+
   app.post("/v1/purchase/quote", async (request, reply) => {
     const body = (request.body ?? {}) as {
-      amountIn?: string; widgetId?: string; linkCode?: string; tokenIn?: string; tokenOut?: string;
+      visit?: string; amountIn?: string; widgetId?: string; linkCode?: string; tokenIn?: string; tokenOut?: string;
       chainId?: string; fee?: number; autoRoute?: boolean; slippageBps?: number; wrapNative?: boolean;
     };
     const link = body.linkCode ? await store.getLink(body.linkCode) : null;
@@ -644,7 +692,8 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
       slippageBps: widget?.slippageBps ?? body.slippageBps ?? 50, wrapNative,
       amountIn: link?.amount ?? body.amountIn ?? "", parentOrigin: origin,
       widgetVersion: widget?.version, inputDecimals: widget?.inputDecimals, outputDecimals: widget?.outputDecimals,
-      referral: link?.referral, quoteSwap,
+      referral: link?.referral, quoteSwap, visit: body.visit,
+      placement: link ? "link:" + link.code : widget ? "hosted" : undefined,
     });
     return reply.code(result.status).send(result.body);
   });
@@ -696,6 +745,7 @@ export async function createServer(options: ApiOptions = {}): Promise<FastifyIns
     return {
       projectId: id,
       verification: project.verification,
+      campaigns: campaigns(await store.campaignRows(id)),
       events: analytics.events,
       confirmedAttributed: analytics.confirmedAttributed,
       note: "Wallet addresses are not unique humans. Local and demo activity is excluded.",

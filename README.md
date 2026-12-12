@@ -47,3 +47,5 @@ Adena signs Gno transactions in the browser. VELPORT never asks for a seed phras
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE). Third-party protocols are called, not copied. Their licenses stay with those projects.
+
+[Rewards](https://velport-production.up.railway.app/app/rewards) · [Campaign results](https://velport-production.up.railway.app/build/analytics) · [Pilot rules](docs/SDK.md#onyx-rewards)

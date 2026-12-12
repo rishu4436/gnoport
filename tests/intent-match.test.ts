@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { MemoryStore } from "@velport/database";
+import { onyx } from "@velport/gno-client";
+import { reconcileIntent } from "../apps/api/src/reconcile.js";
+import { rewardBoard } from "../apps/api/src/rewards.js";
+import { campaigns } from "../apps/api/src/campaigns.js";
 import { confirmIntent } from "@velport/analytics-sdk";
 import { matchSavedIntent } from "@velport/transaction-engine";
 import { candleFromRow, outputPerToken, parseSwapAmounts } from "../apps/api/src/market.js";
@@ -91,5 +96,39 @@ describe("indexed candles", () => {
       response: { data: '("200000" string)\n("196211" string)\n', error: "" },
     }, "gno.land/r/gnoland/wugnot.wugnot", "gno.land/r/g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54/vpts.VPTS");
     expect(candle).toMatchObject({ blockHeight: 1639426, hash: "f166ac74a096a3a24fb1dfb58eb874bb81e09c8601cb20abbcd355e54e28d4f7", amountOut: "196211" });
+  });
+});
+
+describe("checkout settlement through rewards", () => {
+  it("credits a matched swap and its inviter once, ignoring a successful but unrelated hash", async () => {
+    const store = new MemoryStore();
+    const inviter = "g1ffzxha57dh0qgv9ma5v393ur0zexfvp6lsjpae";
+    store.joinRewards(inviter, "abcdef123456", "");
+    store.joinRewards(caller, "123456abcdef", "abcdef123456");
+    const data = swap.calls[0]!;
+    const responses = vi.spyOn(onyx, "read");
+    try {
+      for (const valid of [false, true]) {
+        const quote = store.saveBoundQuote({
+          widgetId:"checkout", projectId:"project", chainId:"onyx-1", inputToken:data.args[0]!, outputToken:data.args[1]!,
+          amountIn:"200000",expectedOutput:"196211",minimumOutput:"186400",route:"route",fee:3000,slippageBps:50,
+          parentOrigin:"https://example.com", wrapNative:false,expiresAt:Date.now()+60000,placement:"hosted",visit:"view"
+        });
+        const memo = "VELPORT " + quote.id;
+        const intent = store.bindQuoteIntent(quote.id, {
+          projectId:"project",chainId:"onyx-1",hash:null,status:"awaiting_signature",kind:"widget_purchase",
+          environment:"testnet",referral:null,expectation:{...swap,memo}
+        })!;
+        const submitted = store.submitIntent(intent.id,(valid?"ab":"cd").repeat(32))!;
+        const tx=frame(data.args,valid?memo:"unrelated").toString("base64");
+        responses.mockImplementation(async()=> Response.json({result:{tx_result:{code:0},tx}}));
+        await Promise.all([reconcileIntent(store,submitted),reconcileIntent(store,submitted)]);
+        expect(store.getIntent(intent.id)?.status).toBe(valid?"confirmed":"failed");
+        expect(store.rewardSnapshot().receipts).toHaveLength(valid?1:0);
+      }
+      expect(rewardBoard(store.rewardSnapshot(),caller).me?.points).toBe(105);
+      expect(rewardBoard(store.rewardSnapshot(),inviter).me?.points).toBe(15);
+      expect(campaigns(store.campaignRows("project"))[0]).toMatchObject({opened:1,confirmed:1,purchases:1,buyers:1,volumes:[{amount:"200000"}]});
+    } finally { responses.mockRestore(); }
   });
 });
