@@ -20,6 +20,15 @@ def launch(stack, args, **env):
     stack.callback(process.terminate)
     return process
 
+def wait_for_embed(page):
+    # No unsafe-eval permission on third party sites. Observe actual SDK events.
+    deadline = time.monotonic() + 7
+    while time.monotonic() < deadline:
+        if "loaded" in page.evaluate("window.events"):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError("VELPORT embed did not authorize this page")
+
 def run(driver, session):
     browser = driver.chromium.launch(executable_path=shutil.which("chromium"), args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width":1280,"height":880})
@@ -69,7 +78,13 @@ def run(driver, session):
     print("PASS · preview placements",flush=True)
     page.set_viewport_size({"width":390,"height":844})
     page.goto(PARTNER)
-    page.wait_for_function("events.includes('loaded')")
+    wait_for_embed(page)
+    page.locator(".hero [data-replay]").click()
+    page.get_by_text("0.2 GNOT wrapped").wait_for()
+    page.locator("dialog li button").last.click()
+    page.get_by_text("0.196211 VPTS received").wait_for()
+    assert page.locator(".stage a").get_attribute("href").endswith("f166ac74a096a3a24fb1dfb58eb874bb81e09c8601cb20abbcd355e54e28d4f7")
+    page.locator("dialog [data-buy]").click()
     frame = page.frames[-1]
     with page.expect_popup() as wallet:
         frame.get_by_text("Connect Adena",exact=True).click()
@@ -114,14 +129,14 @@ def run(driver, session):
     page.evaluate("document.querySelector('velport-widget').destroy()")
     assert not page.locator("velport-widget").count()
     page.goto(PARTNER)
-    page.wait_for_function("events.includes('loaded')")
+    wait_for_embed(page)
     page.evaluate("""() => {
         const x = document.createElement("velport-widget")
         x.setAttribute("widget-id",document.querySelector("velport-widget").getAttribute("widget-id"))
         x.setAttribute("mode","floating")
         document.body.append(x)
     }""")
-    page.get_by_text("Buy token ↗").click()
+    page.get_by_role("button", name="Buy token").click()
     page.get_by_text("Close ×").click()
     assert "open" in page.evaluate("events") and "close" in page.evaluate("events")
     page.goto(SITE+"/app/trade")
@@ -165,7 +180,7 @@ def run(driver, session):
     page.get_by_text("Save design").click()
     page.get_by_text("Widget saved",exact=True).wait_for()
     page.goto(PARTNER)
-    page.wait_for_function("events.includes('loaded')")
+    wait_for_embed(page)
     page.frames[-1].locator(".widget-banner").wait_for()
     page.evaluate("""() => {
         const x=document.createElement("velport-widget")

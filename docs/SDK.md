@@ -2,6 +2,14 @@
 
 [Widget Studio](https://velport-production.up.railway.app/build/widgets) · [VPTS checkout](https://velport-production.up.railway.app/buy/vpts-onyx) · [Developer guide](https://velport-production.up.railway.app/docs)
 
+## Live example
+
+[Harbor Sailing Club](https://harbor-sailing-production.up.railway.app/) is a sample project website on a separate Railway service. **Get VPTS** opens the actual VELPORT checkout. **Replay a swap** walks through a past gnokey purchase, including links to the wrap, approval and final Onyx transaction. The replay runs without a wallet and never submits a transaction.
+
+The example under [apps/embed-demo](../apps/embed-demo) uses a dedicated VPTS widget with only the Harbor origin enabled. The VELPORT seed creates this placement once on the public pilot. Restarting the server preserves edits and revocations. If the Harbor service moves, remove its old origin in Widget Studio before releasing the domain. A different site needs its own saved widget or explicit origin authorization.
+
+For the standalone Node service use the apps/embed-demo directory, set HOST to 0.0.0.0 for a container, specify PORT, VELPORT_WEB_ORIGIN, VELPORT_WIDGET_ID and VELPORT_MODE, and start with `node server.mjs`. The service is static, has a /health check and requires no database or private keys. Harbor's token labels and historical example are specific to VPTS. Replace them for a different project.
+
 ## Set up
 
 Register a project with Adena on Onyx. Choose a pair with existing GnoSwap liquidity. Enter both full token keys and the pool’s fee tier. The common 3000 tier represents 0.3%. For native GNOT, choose `gno.land/r/gnoland/wugnot.wugnot` as input and enable wrapping. The widget swaps one exact input amount against a single pool. Each widget has a fixed destination token. Quotes depend on current liquidity and a synchronized Onyx node.

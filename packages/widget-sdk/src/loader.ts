@@ -29,7 +29,7 @@ export function loaderSource(appOrigin: string): string {
         panel.hidden = true;
         const toggle = this.toggleButton = document.createElement("button");
         toggle.type = "button";
-        toggle.textContent = "Buy token ↗";
+        toggle.textContent = "Buy token";
         toggle.setAttribute("aria-expanded", "false");
         toggle.style.cssText = "display:block;margin-left:auto;color:#161129;background:#c5acff;box-shadow:0 4px 18px #0c052538;border:none;border-radius:50px;font:600 15px/1.2 system-ui;padding:14px 22px;cursor:pointer";
         toggle.onclick = () => panel.hidden ? this.open() : this.close();
@@ -77,7 +77,7 @@ export function loaderSource(appOrigin: string): string {
       const open = !this.panel.hidden;
       button.setAttribute("aria-expanded", String(open));
       button.setAttribute("aria-label", open ? "Close ×" : "Buy token ↗");
-      button.textContent = open ? "Close ×" : this.iconOnly ? "" : "Buy token ↗";
+      button.textContent = open ? "Close ×" : this.iconOnly ? "" : "Buy token";
       if (open && this.iconOnly) button.textContent = "×";
       else if (!open && this.logo) {
         const img = document.createElement("img");
@@ -86,7 +86,21 @@ export function loaderSource(appOrigin: string): string {
         img.width = img.height = this.iconOnly ? 34 : 24;
         img.style.borderRadius = "50%";
         button.prepend(img);
-      } else if (!open && this.iconOnly) button.textContent = "↗";
+      }
+      if (!open && !(this.logo && this.iconOnly)) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox","0 0 18 18");
+        svg.setAttribute("width","17");
+        svg.setAttribute("height","17");
+        svg.setAttribute("aria-hidden","true");
+        const path = document.createElementNS(svg.namespaceURI,"path");
+        path.setAttribute("d","M3 15L15 3M4 3H15V14");
+        path.setAttribute("stroke","currentColor");
+        path.setAttribute("stroke-width","1.8");
+        path.setAttribute("fill","none");
+        svg.append(path);
+        button.append(svg);
+      }
     }
     emit(type, payload = {}) {
       this.dispatchEvent(new CustomEvent("velport", {bubbles:true, detail:{channel,widgetId:this.getAttribute("widget-id"),type,payload}}));

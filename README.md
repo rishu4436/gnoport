@@ -1,6 +1,6 @@
 # VELPORT
 
-[Try a widget](https://velport-production.up.railway.app/build/widgets) · [Buy VPTS on Onyx](https://velport-production.up.railway.app/buy/vpts-onyx) · [Integration guide](docs/SDK.md)
+[Harbor partner demo](https://harbor-sailing-production.up.railway.app/) · [Try a widget](https://velport-production.up.railway.app/build/widgets) · [Buy VPTS on Onyx](https://velport-production.up.railway.app/buy/vpts-onyx) · [Integration guide](docs/SDK.md)
 
 Give a Gno.land project a hosted purchase page, a shareable buy link and a buy button for its website. Buyers review an exact-input GnoSwap quote and approve the purchase with Adena.
 

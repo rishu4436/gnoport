@@ -1,41 +1,99 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Harbor · Community token</title>
-    <style>
-      * {box-sizing:border-box}
-      body { margin:0; font:16px/1.6 system-ui,sans-serif; background:radial-gradient(circle at 80% 50%,#b7dce2,transparent 50%),#f3f3eb; color:#14383c; min-height:100vh; }
-      header,main {width:min(1050px,92%);margin:auto;display:flex;align-items:center;gap:24px;justify-content:space-between}
-      header {border-bottom:1px solid #18434833;padding:19px 0;font-size:14px}
-      header strong {font-size:22px;letter-spacing:-1px}
-      main {padding:9vh 0}
-      h1 {font:500 clamp(46px,6.5vw,86px)/1.02 Georgia,serif; letter-spacing:-.05em; margin:.35em 0}
-      p {max-width:42ch}
-      aside {flex:0 1 410px;min-width:0}
-      small {text-transform:uppercase;letter-spacing:.1em}
-      output {display:block;font-size:.83rem;margin-top:8px;text-align:center}
-      @media(max-width:790px){main{display:block; padding:28px 0}aside{max-width:440px}}
-    </style>
-  </head>
-  <body>
-    <header><strong>◒ Harbor</strong><span>Example partner site</span></header>
-    <main>
-      <section>
-        <small>Community token · Onyx</small>
-        <h1>Join our<br>community.</h1>
-        <p>Try a testnet swap here. Check the token and minimum amount in VELPORT before you approve it in Adena.</p>
-      </section>
-      <aside>
-        <script>
-          window.addEventListener("velport", ({detail}) => {
-            document.querySelector("output").textContent = "Widget event · " + detail.type.replaceAll("_", " ");
-          });
-        </script>
-        <!-- widget -->
-        <output aria-live="polite"></output>
-      </aside>
-    </main>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff0d7">
+  <title>Harbor Sailing Club · VPTS on Onyx</title>
+  <meta name="description" content="Sail the Onyx Coast with Harbor. Try a live GnoSwap quote, swap testnet GNOT for VPTS through VELPORT or replay a recorded trade.">
+  <link rel="icon" href="/mark.svg">
+  <link rel="preload" href="/coast.webp" as="image">
+  <link rel="stylesheet" href="/harbor.css">
+  <script defer src="/harbor.js"></script>
+</head>
+<body data-mode="{{mode}}">
+  <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="up" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+    <symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.5 7.5-2.8 6.2-6.2 2.8 2.8-6.2zM12 2v2m0 16v2M2 12h2m16 0h2"/></symbol>
+    <symbol id="coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m6 8 6 10 6-10m-8 0 2 3 2-3"/></symbol>
+    <symbol id="waves" viewBox="0 0 24 24"><path d="M2 6c4 4 6-4 10 0s6-4 10 0M2 12c4 4 6-4 10 0s6-4 10 0M2 18c4 4 6-4 10 0s6-4 10 0"/></symbol>
+    <symbol id="wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v9m0 4v9M1 12h9m4 0h9m-19-8 6.6 6.6m2.8 2.8L20 20M4 20l6.6-6.6m2.8-2.8L20 4"/></symbol>
+  </svg>
+  <header><div class="wrap bar">
+    <a class="brand" href="/" aria-label="Harbor home"><img alt="" width="45" height="45" src="/mark.svg">Harbor</a>
+    <nav aria-label="Primary">
+      <a href="#club">The club</a>
+      <a href="#token">VPTS token</a>
+      <a href="#log">Swap log</a>
+    </nav>
+    <div class="net"><i></i>Onyx testnet</div>
+  </div></header>
+  <main>
+    <section class="hero" id="club" aria-labelledby="headline">
+      <div class="wrap">
+        <div class="intro">
+          <span class="label"><svg><use href="#wheel"/></svg> Harbor Sailing Club</span>
+          <h1 id="headline">Sail the<br><em>Onyx Coast.</em></h1>
+          <p>Welcome aboard our Gno.land sailing club. Swap testnet GNOT for VPTS, our crew token.</p>
+          <div class="actions">
+            <button class="cta" data-buy>Get VPTS <svg><use href="#arrow"/></svg></button>
+            <button class="play" data-replay><span aria-hidden="true"></span> Replay a swap</button>
+          </div>
+          <div class="note">Test tokens only <b>·</b> Checkout by <a href="{{velport}}/" target="_blank" rel="noopener">VELPORT <svg><use href="#up"/></svg></a></div>
+        </div>
+        <div id="checkout" tabindex="-1"><!-- widget --></div>
+      </div>
+    </section>
+    <div class="strip" id="token">
+      <div class="wrap stats">
+        <div><svg><use href="#coin"/></svg><span><small>Crew token</small>VPTS</span></div>
+        <div><svg><use href="#compass"/></svg><span><small>Network</small>Gno.land Onyx</span></div>
+        <div><svg><use href="#waves"/></svg><span><small>Swap venue</small>GnoSwap</span></div>
+        <div><svg><use href="#wheel"/></svg><span><small>Wallet</small>Adena</span></div>
+      </div>
+    </div>
+    <section class="wrap log" id="log" aria-labelledby="log-title">
+      <div>
+        <span class="label"><svg><use href="#waves"/></svg> The ship’s log</span>
+        <h2 id="log-title">One swap,<br><em>on the record.</em></h2>
+        <p>Follow a past Onyx purchase from the first deposit to the final VPTS transfer. This one was signed with gnokey on December 5, 2026.</p>
+        <button class="play" data-replay><span aria-hidden="true"></span> Replay this swap</button>
+      </div>
+      <article class="receipt">
+        <div class="row"><small>Onyx · #1,639,426</small><strong>✓ Confirmed</strong></div>
+        <dl>
+          <div><dt>Paid</dt><dd>0.2 <span>wugnot</span></dd></div>
+          <div><dt>Received</dt><dd>0.196211 <span>VPTS</span></dd></div>
+        </dl>
+        <div class="row"><a target="_blank" rel="noopener" href="https://rpc.onyx.testnets.gno.land/tx?hash=0xf166ac74a096a3a24fb1dfb58eb874bb81e09c8601cb20abbcd355e54e28d4f7">f166ac74…d4f7 <svg><use href="#up"/></svg></a><a href="https://gnoscan.io/transactions/details?chainId=onyx-1&amp;txhash=f166ac74a096a3a24fb1dfb58eb874bb81e09c8601cb20abbcd355e54e28d4f7" target="_blank" rel="noopener">GnoScan <svg><use href="#up"/></svg></a></div>
+      </article>
+    </section>
+    <section class="wrap guide" id="guide" aria-label="Club guide">
+      <details><summary>What is Harbor?</summary><p>Harbor is a sample sailing club website on a separate domain from VELPORT. It uses the same embed script a Gno.land project can install. VPTS is VELPORT’s demonstration token on Onyx. It has no cash value or real membership benefits.</p></details>
+      <details><summary>How do I make a test swap?</summary><p>Set Adena to Onyx and get test GNOT from the <a href="https://faucet.gno.land/" target="_blank" rel="noopener">faucet</a>. Select Get VPTS and enter a small amount, leaving enough for fees and storage. Review the minimum, network and pool in VELPORT. Connect and approve in Adena. The checkout tracks the submitted transaction through confirmation.</p></details>
+      <details><summary>Where can I verify the token?</summary><p>Check the <a href="https://onyx.testnets.gno.land/r/g1wsvjgk5q9le7hmu6pfncde0x3ps9z5ssuxca54/vpts" target="_blank" rel="noopener">VPTS realm</a> on Onyx. GnoSwap uses wrapped GNOT in the pool. VELPORT includes wrapping and the exact approval in a native GNOT purchase.</p></details>
+    </section>
+  </main>
+  <footer class="wrap"><a class="brand" href="/"><img alt="" width="32" height="32" src="/mark.svg">Harbor</a><span>Demo sailing club · Onyx testnet</span><a href="{{velport}}/build/widgets" target="_blank" rel="noopener">Embed VELPORT <svg><use href="#up"/></svg></a></footer>
+  <dialog id="replay" aria-labelledby="replay-title">
+    <div class="row"><small>Swap replay · Onyx</small><button aria-label="Close replay" class="close" autofocus>×</button></div>
+    <h2 id="replay-title">A crew token<br><em>purchase.</em></h2>
+    <p>Recorded December 5, 2026 · gnokey</p>
+    <ol aria-label="Recorded transactions">
+      <li><button>Wrap</button></li><li><button>Approve</button></li><li><button>Swap</button></li>
+    </ol>
+    <div class="stage" aria-live="polite" aria-atomic="true">
+      <strong></strong>
+      <p></p>
+      <a target="_blank" rel="noopener"></a>
+    </div>
+    <div class="row">
+      <button class="control">Pause</button>
+      <button class="cta" data-buy>Get VPTS <svg><use href="#arrow"/></svg></button>
+    </div>
+  </dialog>
+  <div class="notice" role="status" hidden></div>
+  <noscript>JavaScript is required for embedded swaps. <a href="{{velport}}/buy/vpts-onyx">Visit VELPORT</a></noscript>
+</body>
 </html>
